@@ -52,23 +52,24 @@ test('A12 luma proxy: unfogged terrain 0.22-0.42, fog 0.70-0.78', async ({
       const summary = api.getWorldSummary();
       if (summary === null) throw new Error('no world summary');
 
-      // Stand on the centre when it is land, otherwise at the start cairn.
-      let e = 1600;
-      let n = 1600;
-      if (!(api.heightAt(e, n) > 0)) {
-        e = summary.start.e;
-        n = summary.start.n;
-      }
-      api.teleport(e, n, 0);
+      // Stand at the start cairn and look 30 degrees down at the lowland terrain.
+      // (The world centre is high alpine rock/snow after the terrain retune.)
+      api.teleport(summary.start.e, summary.start.n, 0);
       api.setPitch(-30);
       api.setVisibility(300);
       api.renderNow();
       const terrain = api.terrainLumaUnfogged();
 
-      // Look up 30 degrees: upper third of the frame is pure fog background.
-      api.setPitch(30);
+      // Look up to the debug pitch limit (+70 deg, 35 deg above horizon at the
+      // bottom of the frame) and sample a small top-centre box that can only be
+      // pure fog background, regardless of terrain relief.
+      api.setPitch(90);
       api.renderNow();
-      const fog = api.lumaStats(0, 0, window.innerWidth, window.innerHeight / 3);
+      const halfW = 40;
+      const top = 16;
+      const boxH = 40;
+      const cx = window.innerWidth / 2;
+      const fog = api.lumaStats(cx - halfW, top, cx + halfW, top + boxH);
       return { terrain, fog };
     });
 
@@ -78,6 +79,8 @@ test('A12 luma proxy: unfogged terrain 0.22-0.42, fog 0.70-0.78', async ({
     );
     expect(result.terrain.mean, `${seed} unfogged terrain luma`).toBeGreaterThanOrEqual(0.22);
     expect(result.terrain.mean, `${seed} unfogged terrain luma`).toBeLessThanOrEqual(0.42);
+    expect(result.terrain.std, `${seed} terrain visible in pose`).toBeGreaterThan(0);
+    expect(result.fog.std, `${seed} fog box is pure background`).toBeLessThan(0.005);
     expect(result.fog.mean, `${seed} fog luma`).toBeGreaterThanOrEqual(0.7);
     expect(result.fog.mean, `${seed} fog luma`).toBeLessThanOrEqual(0.78);
   }
