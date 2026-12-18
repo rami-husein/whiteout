@@ -9,22 +9,39 @@ export const HF_OFFSET_M = 64; // m, Fixed
 export const HF_UNIT_M = 1 / 16; // m, Fixed
 export const SEA_LEVEL_M = 0; // m, Fixed
 export const STREAM_MASK_N = 1600; // cells per side (2 m cells), Fixed
-export const AM = 480; // terrain amplitude m, Tunable
-export const AR = 340; // terrain amplitude m, Tunable
-export const AH = 8; // terrain amplitude m, Tunable
+export const AM = 305; // terrain amplitude m, Tunable
+export const AR = 166; // terrain amplitude m, Tunable
+export const AH = 3; // terrain amplitude m, Tunable
 
-// --- Phase 1: terrain recipe (TDD P1.1) ---
+// --- Phase 1: terrain recipe (TDD P1.1; ADR 0005) ---
 export const TERRAIN_WARP_M = 60; // m, Tunable
-export const TERRAIN_WARP_SCALE_M = 1400; // m, Tunable
-export const TERRAIN_MASS_SCALE_M = 2800; // m, Tunable
-export const TERRAIN_RIDGE_SCALE_M = 2800; // m, Tunable
-export const TERRAIN_HILLS_SCALE_M = 900; // m, Tunable
-export const TERRAIN_COAST_SCALE_M = 900; // m, Tunable
+export const TERRAIN_WARP_SCALE_M = 1560; // m, Tunable
+export const TERRAIN_MASS_SCALE_M = 2763; // m, Tunable
+export const TERRAIN_RIDGE_SCALE_M = 933; // m, Tunable
+export const TERRAIN_RIDGE_GAIN = 0.36; // octave gain, Tunable (ADR 0005)
+export const TERRAIN_HILLS_SCALE_M = 543; // m, Tunable
+export const TERRAIN_COAST_SCALE_M = 1200; // m, Tunable
 export const TERRAIN_BASE_M = 40; // m, Tunable
-export const TERRAIN_COAST_NOISE = 0.06; // fraction, Tunable
-export const TERRAIN_MASK_EDGE0 = -0.19; // radial fraction, Tunable
-export const TERRAIN_MASK_EDGE1 = 1.01; // radial fraction, Tunable
+export const TERRAIN_COAST_NOISE = 0.085; // fraction, Tunable
+export const TERRAIN_MASK_EDGE0 = -0.01; // outer radial fraction, Tunable
+export const TERRAIN_MASK_EDGE1 = 1.06; // outer radial fraction, Tunable
+export const TERRAIN_MASK_INNER_EDGE0 = 0.3; // inner radial fraction, Tunable
+export const TERRAIN_MASK_INNER_EDGE1 = 0.83; // inner radial fraction, Tunable
 export const TERRAIN_SEABED_M = 14; // m, Tunable
+
+// --- Phase 1: terrain acceptance (TDD P1.9 A2, P2.2; ADR 0005) ---
+export const A2_LAND_MIN = 0.45; // fraction, Fixed
+export const A2_LAND_MAX = 0.65; // fraction, Fixed
+export const A2_MAXH_MIN_M = 345; // m, Fixed
+export const A2_MAXH_MAX_M = 600; // m, Fixed
+export const A2_RANGE_MIN_M = 300; // m, Fixed
+export const A2_MEDGRAD_MIN = 0.12; // gradient, Fixed
+export const A2_MEDGRAD_MAX = 0.30; // gradient, Fixed
+export const A2_P90GRAD_MAX = 0.90; // gradient, Fixed (ADR 0005)
+export const A2_CLIFF_MAX = 0.14; // fraction, Fixed (ADR 0005)
+export const SUMMIT_PROMINENCE_M = 25; // m, Fixed (ADR 0005 fallback)
+export const TOR_PROMINENCE_M = 20; // m, Fixed (TDD P5.2)
+export const PEAK_MIN_HEIGHT_M = 120; // m, Fixed (TDD P2.2)
 
 // --- Phase 1: basic surfaces (TDD P1.2) ---
 export const SURF_ROCK_G = 0.62; // gradient (rise/run), Tunable

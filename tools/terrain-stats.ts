@@ -2,9 +2,24 @@
 // Not under src/core, so timing with performance.now is allowed here.
 // Run through vitest: see the terrain-stats tests or a temporary runner.
 
-import { MAX_WALKABLE_GRADIENT, SEA_LEVEL_M } from '../src/core/constants';
+import {
+  A2_CLIFF_MAX,
+  A2_LAND_MAX,
+  A2_LAND_MIN,
+  A2_MAXH_MAX_M,
+  A2_MAXH_MIN_M,
+  A2_MEDGRAD_MAX,
+  A2_MEDGRAD_MIN,
+  A2_P90GRAD_MAX,
+  A2_RANGE_MIN_M,
+  MAX_WALKABLE_GRADIENT,
+  SEA_LEVEL_M,
+  SUMMIT_PROMINENCE_M,
+  TOR_PROMINENCE_M,
+} from '../src/core/constants';
 import { gradientAtCell, heightAtCell } from '../src/core/hf';
 import { Rng } from '../src/core/rng';
+import { computeProminence } from '../src/core/worldgen/prominence';
 import { generateTerrain } from '../src/core/worldgen/terrain';
 
 export interface TerrainStats {
@@ -16,19 +31,30 @@ export interface TerrainStats {
   medianGradient: number;
   p90Gradient: number;
   cliffShare: number;
+  summits20: number;
+  summits25: number;
+  summits30: number;
+  summits35: number;
   genMs: number;
 }
 
 export const TERRAIN_LIMITS = {
-  landFractionMin: 0.45,
-  landFractionMax: 0.65,
-  maxHMin: 350,
-  maxHMax: 600,
-  rangeMin: 300,
-  medianGradientMin: 0.12,
-  medianGradientMax: 0.30,
-  p90GradientMax: 0.65,
-  cliffShareMax: 0.05,
+  landFractionMin: A2_LAND_MIN,
+  landFractionMax: A2_LAND_MAX,
+  maxHMin: A2_MAXH_MIN_M,
+  maxHMax: A2_MAXH_MAX_M,
+  rangeMin: A2_RANGE_MIN_M,
+  medianGradientMin: A2_MEDGRAD_MIN,
+  medianGradientMax: A2_MEDGRAD_MAX,
+  p90GradientMax: A2_P90GRAD_MAX,
+  cliffShareMax: A2_CLIFF_MAX,
+} as const;
+
+export const SUMMIT_LIMITS = {
+  peaksMin: 6,
+  seedsMin: 45,
+  prominenceM: SUMMIT_PROMINENCE_M,
+  torProminenceM: TOR_PROMINENCE_M,
 } as const;
 
 export function seedKeyForIndex(k: number): string {
@@ -90,6 +116,27 @@ export function computeTerrainStats(seedKey: string): TerrainStats {
   const p90Gradient = percentile(sorted, 0.9);
   const cliffShare = landCount === 0 ? 0 : cliffCount / landCount;
 
+  const { peaks } = computeProminence(hf);
+  let summits20 = 0;
+  let summits25 = 0;
+  let summits30 = 0;
+  let summits35 = 0;
+  for (let k = 0; k < peaks.length; k++) {
+    const prominenceM = (peaks[k] as (typeof peaks)[number]).prominenceM;
+    if (prominenceM >= 20) {
+      summits20++;
+    }
+    if (prominenceM >= 25) {
+      summits25++;
+    }
+    if (prominenceM >= 30) {
+      summits30++;
+    }
+    if (prominenceM >= 35) {
+      summits35++;
+    }
+  }
+
   return {
     seed: seedKey,
     landFraction,
@@ -99,6 +146,10 @@ export function computeTerrainStats(seedKey: string): TerrainStats {
     medianGradient,
     p90Gradient,
     cliffShare,
+    summits20,
+    summits25,
+    summits30,
+    summits35,
     genMs,
   };
 }
@@ -136,6 +187,10 @@ export function formatStatsRow(s: TerrainStats): string {
     s.medianGradient.toFixed(4).padStart(8),
     s.p90Gradient.toFixed(4).padStart(8),
     s.cliffShare.toFixed(4).padStart(8),
+    String(s.summits20).padStart(5),
+    String(s.summits25).padStart(5),
+    String(s.summits30).padStart(5),
+    String(s.summits35).padStart(5),
     s.genMs.toFixed(0).padStart(6) + 'ms',
   ].join(' ');
 }
@@ -157,6 +212,10 @@ const NUMERIC_FIELDS: NumericField[] = [
   'medianGradient',
   'p90Gradient',
   'cliffShare',
+  'summits20',
+  'summits25',
+  'summits30',
+  'summits35',
   'genMs',
 ];
 

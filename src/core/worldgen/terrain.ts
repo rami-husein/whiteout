@@ -14,7 +14,10 @@ import {
   TERRAIN_HILLS_SCALE_M,
   TERRAIN_MASK_EDGE0,
   TERRAIN_MASK_EDGE1,
+  TERRAIN_MASK_INNER_EDGE0,
+  TERRAIN_MASK_INNER_EDGE1,
   TERRAIN_MASS_SCALE_M,
+  TERRAIN_RIDGE_GAIN,
   TERRAIN_RIDGE_SCALE_M,
   TERRAIN_SEABED_M,
   TERRAIN_WARP_M,
@@ -27,7 +30,6 @@ import { createNoise2D, fbm } from '../noise';
 import type { Rng } from '../rng';
 
 const RIDGE_OCTAVES = 5;
-const OCTAVE_GAIN = 0.5;
 const OCTAVE_FREQ = 2;
 const WARP_OCTAVES = 2;
 const MASS_OCTAVES = 3;
@@ -72,7 +74,7 @@ export function generateTerrain(rng: Rng): Heightfield {
   let norm = 0;
   for (let k = 0; k < RIDGE_OCTAVES; k++) {
     norm += ak;
-    ak *= OCTAVE_GAIN;
+    ak *= TERRAIN_RIDGE_GAIN;
   }
 
   for (let j = 0; j < n; j++) {
@@ -102,18 +104,20 @@ export function generateTerrain(rng: Rng): Heightfield {
         const w = k === 0 ? 1 : clamp(RIDGE_WEIGHT_SCALE * prevS, 0, 1);
         ridgeSum += ridgeAmp * s * w;
         prevS = s;
-        ridgeAmp *= OCTAVE_GAIN;
+        ridgeAmp *= TERRAIN_RIDGE_GAIN;
         ridgeFreq *= OCTAVE_FREQ;
       }
       const r = ridgeSum / norm;
 
       const h = fbm(hills, wx / TERRAIN_HILLS_SCALE_M, wy / TERRAIN_HILLS_SCALE_M, HILLS_OCTAVES);
 
-      const e0 = TERRAIN_BASE_M + AM * m + AR * r * m + AH * h;
-
       const d = Math.sqrt(dx * dx + dy * dy) + TERRAIN_COAST_NOISE * fbm(coast, eC, nC, COAST_OCTAVES);
-      const mask = 1 - smoothstep(TERRAIN_MASK_EDGE0, TERRAIN_MASK_EDGE1, d);
-      const heightM = e0 * mask - (1 - mask) * TERRAIN_SEABED_M;
+      const maskOuter = 1 - smoothstep(TERRAIN_MASK_EDGE0, TERRAIN_MASK_EDGE1, d);
+      const maskInner = 1 - smoothstep(TERRAIN_MASK_INNER_EDGE0, TERRAIN_MASK_INNER_EDGE1, d);
+      const heightM =
+        (TERRAIN_BASE_M + AM * m) * maskOuter +
+        (AR * r + AH * h) * maskInner -
+        (1 - maskOuter) * TERRAIN_SEABED_M;
 
       hf.data[row + i] = quantizeHeightM(heightM);
     }
