@@ -6,6 +6,7 @@ import { Rng } from '../rng';
 import { createWorldDraft, type WorldDraft, type WorldOptions } from './draft';
 import { featuresStage } from './features';
 import { flattenStage } from './flatten';
+import { worldHashes } from './hash';
 import { hydrologyStage } from './hydrology';
 import { namesStage } from './names';
 import { sitesStage } from './sites';
@@ -44,7 +45,7 @@ export function generateWorld(seedKey: string, opts: WorldOptions = {}): World {
     throw new Error('generateWorld: draft is missing start, hut, door or weather');
   }
 
-  return {
+  const world: World = {
     spec: { seedKey, worldgenVersion: WORLDGEN_VERSION, dayNo: opts.dayNo ?? null },
     hf: d.hf,
     surface: d.surface,
@@ -59,6 +60,8 @@ export function generateWorld(seedKey: string, opts: WorldOptions = {}): World {
     startYawDeg: d.startYawDeg,
     weather,
     declinationDeg: d.declinationDeg,
-    hash: '', // P1-T06 sets hash
+    hash: '',
   };
+  world.hash = worldHashes(world).world;
+  return world;
 }

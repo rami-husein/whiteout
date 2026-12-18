@@ -1,0 +1,30 @@
+{
+  "worldgenVersion": 1,
+  "seeds": {
+    "alpha": {
+      "heightfield": "2916dc1d41474bfb3770ff16cb20add7813d67b4b09ca748bdbb0fee91f91545",
+      "features": "c171546a243a30779914f5fe460442a7d064ab8e343f2a393519c661c4be1583",
+      "world": "46aa86480d1f6452c3c84f8a55bc0f8c6d6489adf18450cac4e0ee4fb03a6c08"
+    },
+    "bravo": {
+      "heightfield": "11fb356b7891cffd766d1eb0a9823da2278cfea7650126d2cc38864612ce9c87",
+      "features": "9f8a81fd05c28dc593803519983f870de431e3487848bb024e40319bed460f62",
+      "world": "5dd4735d816f6685fd95fa513420e2d7147c2d08a4192111a54be306f68ef0a7"
+    },
+    "charlie": {
+      "heightfield": "4f3cf817443166f5445659589d2945c143f6d47da87cab07a3cbc4c90fa9b6f6",
+      "features": "15ef417b2cf76e3cc3ded29881f7dec565bce35f8da897284dca997db124f449",
+      "world": "76223cc4c385826d6ffefcf4826bdbc9b007440fdfd0148c7bf1cbc1ba07b71e"
+    },
+    "delta": {
+      "heightfield": "428ae39c8a43021ef67e5c251e53b83a0e6e8514a670b558737d61b2074d3ba4",
+      "features": "9a7be7ab02b9d17995a8799e4cfb3884a8a84d79fccec105099a213fe4cd4c58",
+      "world": "1ff6905845b3f673fb6d714dd3da914fa12d1f7ab4eb81eec5d86510bcb473b1"
+    },
+    "echo": {
+      "heightfield": "99903883c5c1614d656785318013dc82144b10c91d363ac4c3a11211cc6299b4",
+      "features": "18a2339fcfd1b76b4e8dd820ef2b474439456304064af028d081c7b31951f378",
+      "world": "5a4425d890cd2ba02f632ec734b3dc2b8281a7b62e45702c2b4931e7e259ffc4"
+    }
+  }
+}
