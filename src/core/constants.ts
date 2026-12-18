@@ -230,6 +230,16 @@ export const SURF_SHORE_DIST_M = 6; // m, Fixed (TDD P2.1 step 8)
 // --- Phase 3: camera tilt (TDD P3.2, P3-A13) ---
 export const CAMERA_TILT_SIGN = 1; // sign, Tunable (1 = uphill looks up; flip if playtest prefers)
 
+// --- Phase 2: named features (TDD P2.2, P2-T04) ---
+export const HYDRO_ROUTE_JITTER_UNITS = 6; // height units (1/16 m), Tunable (ADR 0010)
+export const NAMED_SUMMIT_COUNT = 8; // count, Fixed (TDD P2.2)
+export const NAMED_RIDGE_COUNT = 4; // count, Fixed (TDD P2.2)
+export const NAMED_STREAM_COUNT = 6; // count, Fixed (TDD P2.2)
+export const SUMMIT_RADIUS_M = 30; // m, Fixed (TDD P2.2)
+export const RIDGE_MIN_LENGTH_M = 150; // m, Fixed (TDD P2.2)
+export const RIDGE_MAX_STEPS = 2000; // steps, Fixed (TDD P2.2)
+export const NAME_CLASH_MAX_TRIES = 20; // tries, Fixed (TDD P2.2)
+
 // --- Phase 3: terrain sense: stream index, crest exposure, wind (TDD P3.2) ---
 export const STREAM_INDEX_CELL_M = 8; // m, Fixed (TDD P3.2)
 export const STREAM_INDEX_N = 400; // cells per side, Fixed (3200 m / 8 m)

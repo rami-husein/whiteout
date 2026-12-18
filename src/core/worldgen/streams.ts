@@ -127,6 +127,7 @@ function chaikin(pts: number[], passes: number): number[] {
 export interface StreamGeometry {
   polylines: Polyline[];
   widths: number[];
+  maxAcc: number[];
 }
 
 /**
@@ -153,6 +154,7 @@ export function buildStreamPolylines(
 
   const polylines: Polyline[] = [];
   const widths: number[] = [];
+  const maxAcc: number[] = [];
   for (let startCell = 0; startCell < total; startCell++) {
     if (isStream[startCell] !== 1) {
       continue;
@@ -180,12 +182,17 @@ export function buildStreamPolylines(
 
     const pts: number[] = [];
     let width = 0;
+    let accMax = 0;
     for (let k = 0; k < cells.length; k++) {
       const cell = cells[k] as number;
       const i = cell % n;
       const j = (cell - i) / n;
       pts.push(i * CELL_M, j * CELL_M);
-      const w = streamWidthM(acc[cell] as number);
+      const a = acc[cell] as number;
+      if (a > accMax) {
+        accMax = a;
+      }
+      const w = streamWidthM(a);
       if (w > width) {
         width = w;
       }
@@ -193,8 +200,9 @@ export function buildStreamPolylines(
     const smoothed = chaikin(pts, CHAIKIN_PASSES);
     polylines.push({ pts: new Float32Array(smoothed), closed: false });
     widths.push(width);
+    maxAcc.push(accMax);
   }
-  return { polylines, widths };
+  return { polylines, widths, maxAcc };
 }
 
 function distSqToSegment(

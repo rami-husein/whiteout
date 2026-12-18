@@ -10,11 +10,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "golden:update": "GOLDEN_UPDATE=1 vitest run tests/unit/golden.test.ts",
-    "bench": "vitest run tests/unit/bench.test.ts",
+    "bench": "BENCH=1 vitest run tests/unit/bench.test.ts --no-file-parallelism",
     "e2e": "playwright test --project=chromium",
     "e2e:all": "playwright test",
     "check": "tsc --noEmit && eslint . && vitest run && vite build && playwright test --project=chromium",
-    "check:all": "tsc --noEmit && eslint . && vitest run && vite build && playwright test"
+    "check:all": "tsc --noEmit && eslint . && vitest run && vite build && playwright test && npm run bench"
   },
   "dependencies": {
     "three": "0.187.0"

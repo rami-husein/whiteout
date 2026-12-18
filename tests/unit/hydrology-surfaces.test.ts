@@ -15,6 +15,7 @@ function alpha(): World {
 
 describe('surface refinement (TDD P2.1 step 8)', () => {
   it('Ford cells match the stream mask and exist on land', () => {
+    // Worldgen timing is noisy under full-suite CPU contention; allow headroom.
     const world = alpha();
     const n = GRID_N;
     let fordCount = 0;
@@ -38,7 +39,7 @@ describe('surface refinement (TDD P2.1 step 8)', () => {
     }
     expect(fordCount).toBeGreaterThan(0);
     expect(maskLandCount).toBeGreaterThan(0);
-  });
+  }, 120000);
 
   it('Shore cells exist near each tarn', () => {
     const world = alpha();
@@ -76,7 +77,7 @@ describe('surface refinement (TDD P2.1 step 8)', () => {
       }
       expect(shoreCount, `Shore cells around tarn ${k}`).toBeGreaterThan(0);
     }
-  });
+  }, 120000);
 
   it('no Ford or Shore cell lies in the sea', () => {
     const world = alpha();
@@ -93,5 +94,5 @@ describe('surface refinement (TDD P2.1 step 8)', () => {
       }
     }
     expect(bad).toBe(0);
-  });
+  }, 120000);
 });

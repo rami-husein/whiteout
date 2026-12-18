@@ -157,13 +157,25 @@ export function validateWorld(w: World): string[] {
     problems.push(`declinationDeg ${w.declinationDeg} !== ${DECLINATION_DEG}`);
   }
 
+  const seenFeatureIds = new Set<string>();
+  const seenFeatureNames = new Set<string>();
   for (let k = 0; k < w.features.length; k++) {
     const f = w.features[k];
     if (f.id.length === 0) {
       problems.push(`feature[${k}] has empty id`);
+    } else if (seenFeatureIds.has(f.id)) {
+      problems.push(`feature[${k}] duplicates id ${f.id}`);
+    } else {
+      seenFeatureIds.add(f.id);
     }
     if (f.name.length === 0) {
       problems.push(`feature[${k}] has empty name`);
+    } else if (!/^[\x20-\x7E]+$/.test(f.name)) {
+      problems.push(`feature[${k}] has non-ASCII name ${JSON.stringify(f.name)}`);
+    } else if (seenFeatureNames.has(f.name)) {
+      problems.push(`feature[${k}] duplicates name ${f.name}`);
+    } else {
+      seenFeatureNames.add(f.name);
     }
     if (!VALID_FEATURE_KINDS.includes(f.kind)) {
       problems.push(`feature[${k}] has invalid kind ${String(f.kind)}`);

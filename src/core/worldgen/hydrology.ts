@@ -7,6 +7,7 @@ import {
   CELL_M,
   HF_OFFSET_M,
   HF_UNIT_M,
+  HYDRO_ROUTE_JITTER_UNITS,
   STREAM_ACC_MIN,
   STREAM_MASK_N,
   TARN_COAST_MIN_M,
@@ -25,6 +26,7 @@ import {
   TARN_SURFACE_DROP_M,
 } from '../constants';
 import { quantizeHeightM } from '../hf';
+import { hash32 } from '../math';
 import type { Rng } from '../rng';
 import type { WorldDraft, WorldOptions } from './draft';
 import {
@@ -71,6 +73,7 @@ function excavateTarns(
   lakes: { surfaceM: number; outline: Polyline }[];
   lakeMask: Uint8Array;
   lakeCellCounts: number[];
+  lakeCells: number[][];
 } {
   const total = n * n;
   const candidates: TarnCandidate[] = [];
@@ -100,6 +103,7 @@ function excavateTarns(
   const lakeMask = new Uint8Array(total);
   const lakes: { surfaceM: number; outline: Polyline }[] = [];
   const lakeCellCounts: number[] = [];
+  const lakeCells: number[][] = [];
   const chosen: TarnCandidate[] = [];
   const minSpacing2 = TARN_MIN_SPACING_M * TARN_MIN_SPACING_M;
 
@@ -175,6 +179,7 @@ function excavateTarns(
     }
 
     const tarnMask = new Uint8Array(total);
+    const members: number[] = [];
     for (let k = 0; k < cells.length; k++) {
       const cell = cells[k] as number;
       const floorData = floors[k] as number;
@@ -183,15 +188,17 @@ function excavateTarns(
       if (floorM < surfaceM) {
         tarnMask[cell] = 1;
         lakeMask[cell] = 1;
+        members.push(cell);
       }
     }
     const outline = traceLakeOutline(tarnMask, n);
     lakes.push({ surfaceM, outline });
     lakeCellCounts.push(lakeCount);
+    lakeCells.push(members);
     chosen.push(cand);
   }
 
-  return { lakes, lakeMask, lakeCellCounts };
+  return { lakes, lakeMask, lakeCellCounts, lakeCells };
 }
 
 export function hydrologyStage(d: WorldDraft, rng: Rng, opts: WorldOptions): WorldDraft {
@@ -214,8 +221,23 @@ export function hydrologyStage(d: WorldDraft, rng: Rng, opts: WorldOptions): Wor
   const seaDist = bfsDistanceSteps(seaMask, n);
   const tarns = excavateTarns(carved, n, rng, seaDist);
 
-  // Priority-Flood routing surface (epsilon variant) on the carved heights.
-  const filled = priorityFlood(carved, n);
+  // Priority-Flood routing surface (epsilon variant) on the carved heights
+  // plus a deterministic per-cell jitter (routing only; ADR 0010). Land routing
+  // heights stay above sea level so outlets remain sea cells and map edges.
+  const jitter = HYDRO_ROUTE_JITTER_UNITS;
+  const jitterSpan = 2 * jitter + 1;
+  const routed = new Int32Array(total);
+  for (let cell = 0; cell < total; cell++) {
+    const h = carved[cell] as number;
+    if (h <= SEA_LEVEL_DATA) {
+      routed[cell] = h;
+    } else {
+      const j = (hash32(cell) % jitterSpan) - jitter;
+      const jh = h + j;
+      routed[cell] = jh <= SEA_LEVEL_DATA ? SEA_LEVEL_DATA + 1 : jh;
+    }
+  }
+  const filled = priorityFlood(routed, n);
   const receiver = flowDirections(filled, n);
   const flowAcc = accumulate(filled, receiver, n);
 
@@ -241,10 +263,12 @@ export function hydrologyStage(d: WorldDraft, rng: Rng, opts: WorldOptions): Wor
   d.streamMask = streamMask;
   d.streams = geometry.polylines;
   d.streamWidthM = geometry.widths;
+  d.streamAcc = geometry.maxAcc;
   d.lakes = tarns.lakes;
   d.flowAcc = flowAcc;
   d.flowReceiver = receiver;
   d.lakeMask = tarns.lakeMask;
   d.lakeCellCounts = tarns.lakeCellCounts;
+  d.lakeCells = tarns.lakeCells;
   return d;
 }
