@@ -32,3 +32,6 @@
 - P3-T08 3959f9e director event/voice mapping and scheduling (P3-A5)
 - P3-T09 3959f9e minimal visual pace beads; settings in Phase 7 (bead state unit test)
 - P3-T10 3959f9e offline render analysis utilities FFT/centroid/RMS (P3-A6..A8)
+- P3-T02 a69a251 stream proximity index, crest exposure, wind model (P3-A11, P3-A12)
+- P2-T03 (sim) a69a251 lake water-depth blocking, 4 m lake grid, reason sea (P2.1 step 9)
+- P2-T10 (sim) a69a251 mapOpen movement suppression/yaw, pencil fixes (P2-A6 movement, P2-A7)
