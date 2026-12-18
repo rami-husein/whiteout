@@ -35,12 +35,19 @@ export function fogFactor(density: number, distM: number): number {
   return 1 - Math.exp(-(d * d));
 }
 
+export interface FogControllerOptions {
+  /** Debug only (?nofogpatch=1): skip the radial depth patch to prove tests can fail. */
+  skipPatch?: boolean;
+}
+
 export class FogController {
   readonly fog: THREE.FogExp2;
   private currentDensity: number;
 
-  constructor(scene: THREE.Scene) {
-    patchFogShaderChunk();
+  constructor(scene: THREE.Scene, opts: FogControllerOptions = {}) {
+    if (!(opts.skipPatch ?? false)) {
+      patchFogShaderChunk();
+    }
     const color = FOG_COLOR.clone();
     this.currentDensity = FOG_K / V0_DEFAULT_M;
     this.fog = new THREE.FogExp2(color, this.currentDensity);

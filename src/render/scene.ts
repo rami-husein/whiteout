@@ -23,12 +23,20 @@ export function updateCameraFar(camera: THREE.PerspectiveCamera, visibilityM: nu
   camera.updateProjectionMatrix();
 }
 
-export function createTerrainScene(world: World, canvas?: HTMLCanvasElement): TerrainScene {
+export interface TerrainSceneOptions {
+  skipFogPatch?: boolean;
+}
+
+export function createTerrainScene(
+  world: World,
+  canvas?: HTMLCanvasElement,
+  opts: TerrainSceneOptions = {},
+): TerrainScene {
   const scene = new THREE.Scene();
   const visibilityM = world.weather.visibilityM;
 
   // Patch the fog shader before any material compiles.
-  const fog = new FogController(scene);
+  const fog = new FogController(scene, { skipPatch: opts.skipFogPatch ?? false });
   fog.setVisibility(visibilityM);
 
   const aspect =

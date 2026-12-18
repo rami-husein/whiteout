@@ -2,6 +2,7 @@
 
 import type { SimEvent, SimInput, SimView } from '../contracts/sim';
 import type { Vec2, World } from '../contracts/world';
+import { heightAt } from '../core/hf';
 import type { SimDebug } from '../core/sim/run';
 import type { WorldHashes } from '../core/worldgen/hash';
 import { worldHashes } from '../core/worldgen/hash';
@@ -41,6 +42,7 @@ export interface WhiteoutDebugApi {
   hold(partial: Partial<SimInput> | null): void;
   setFatigue(f: number): void;
   setVisibility(m: number): void;
+  setPitch(pitchDeg: number): void;
   clickToMove(e: number, n: number): void;
   forceGlimpse(peakM?: number): boolean;
   setSeed(key: string): void;
@@ -48,6 +50,11 @@ export interface WhiteoutDebugApi {
   screenshot(): string;
   rendererInfo(): RendererInfo;
   lumaStats(x0: number, y0: number, x1: number, y1: number): LumaStats;
+  terrainLumaUnfogged(): LumaStats;
+  addTestBox(e: number, n: number, u: number, sizeM: number, hsl: [number, number, number]): string;
+  clearTestBoxes(): void;
+  projectToScreen(e: number, n: number, u: number): { x: number; y: number };
+  heightAt(e: number, n: number): number;
   exportRunRecord(): { track: number[] };
   renderNow(): void;
   getLastEvents(): SimEvent[];
@@ -63,12 +70,17 @@ export interface DebugHost {
   advance(seconds: number): void;
   setFatigue(f: number): void;
   setVisibility(m: number): void;
+  setPitch(pitchDeg: number): void;
   setSeed(key: string): void;
   startRun(): Promise<void>;
   renderNow(): void;
   getHold(): Partial<SimInput> | null;
   setHold(partial: Partial<SimInput> | null): void;
   clickToMove(e: number, n: number): void;
+  addTestBox(e: number, n: number, u: number, sizeM: number, hsl: [number, number, number]): string;
+  clearTestBoxes(): void;
+  projectToScreen(e: number, n: number, u: number): { x: number; y: number };
+  terrainLumaUnfogged(): LumaStats;
   getLastEvents(): SimEvent[];
 }
 
@@ -92,7 +104,7 @@ export function copySimView(v: SimView): SimView {
   };
 }
 
-function lumaStatsOfBox(
+export function lumaStatsOfBox(
   canvas: HTMLCanvasElement,
   x0: number,
   y0: number,
@@ -182,6 +194,9 @@ export function createDebugApi(host: DebugHost): WhiteoutDebugApi {
     setVisibility: (m: number) => {
       host.setVisibility(m);
     },
+    setPitch: (pitchDeg: number) => {
+      host.setPitch(pitchDeg);
+    },
     clickToMove: (e: number, n: number) => {
       host.clickToMove(e, n);
     },
@@ -205,6 +220,16 @@ export function createDebugApi(host: DebugHost): WhiteoutDebugApi {
     },
     lumaStats: (x0: number, y0: number, x1: number, y1: number) =>
       lumaStatsOfBox(host.getCanvas(), x0, y0, x1, y1),
+    terrainLumaUnfogged: () => host.terrainLumaUnfogged(),
+    addTestBox: (e, n, u, sizeM, hsl) => host.addTestBox(e, n, u, sizeM, hsl),
+    clearTestBoxes: () => {
+      host.clearTestBoxes();
+    },
+    projectToScreen: (e, n, u) => host.projectToScreen(e, n, u),
+    heightAt: (e, n) => {
+      const world = host.getWorld();
+      return world === null ? NaN : heightAt(world.hf, e, n);
+    },
     exportRunRecord: () => {
       const sim = host.getSim();
       return { track: sim === null ? [] : Array.from(sim.recorder().toInt32()) };

@@ -50,6 +50,7 @@ export interface SimDebug {
   teleport(e: number, n: number, yawDeg: number): void;
   setVisibility(m: number): void;
   setFatigue(f: number): void;
+  setPitchDeg(deg: number): void;
   stateHash(): string;
   recorder(): TrackRecorder;
 }
@@ -310,6 +311,9 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
     },
     setFatigue(f: number): void {
       fatigueDebug = f;
+    },
+    setPitchDeg(deg: number): void {
+      pitchRad = clamp(deg * DEG_TO_RAD, -PITCH_LIMIT_RAD, PITCH_LIMIT_RAD);
     },
     stateHash,
     recorder(): TrackRecorder {

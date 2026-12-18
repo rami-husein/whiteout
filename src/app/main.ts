@@ -23,7 +23,13 @@ import { createTerrainScene, type TerrainScene } from '../render/scene';
 import { isDebugEnabled } from '../platform/debug';
 import { InputController, type InputTuning } from '../platform/input';
 import { createCompassHud, type CompassHud } from '../ui/hud/compass';
-import { copySimView, createDebugApi, type DebugHost } from './debugApi';
+import {
+  copySimView,
+  createDebugApi,
+  lumaStatsOfBox,
+  type DebugHost,
+  type LumaStats,
+} from './debugApi';
 import { Loop } from './loop';
 import { StateMachine } from './states';
 import { loadWorld } from './worldClient';
@@ -187,6 +193,27 @@ let holdOverride: Partial<SimInput> | null = null;
 let pendingWalkTarget: Vec2 | null = null;
 let startSeq = 0;
 
+interface TestBoxEntry {
+  mesh: THREE.Mesh;
+  scene: THREE.Scene;
+}
+const testBoxes = new Map<string, TestBoxEntry>();
+let testBoxSeq = 0;
+
+function clearTestBoxes(): void {
+  for (const entry of testBoxes.values()) {
+    entry.scene.remove(entry.mesh);
+    entry.mesh.geometry.dispose();
+    const mats = Array.isArray(entry.mesh.material)
+      ? entry.mesh.material
+      : [entry.mesh.material];
+    for (const mat of mats) mat.dispose();
+  }
+  testBoxes.clear();
+}
+
+const skipFogPatch = isDebugEnabled() && urlParams.get('nofogpatch') === '1';
+
 function stepRun(run: ActiveRun): void {
   const sampled = run.input.sample(SIM_DT_S, { sensitivity: 1, invertY: false });
   const target = pendingWalkTarget;
@@ -234,6 +261,7 @@ function teardownRun(): void {
   run.input.detach();
   run.hud.destroy();
   hudRoot.hidden = true;
+  clearTestBoxes();
   window.removeEventListener('resize', run.onResize);
 
   const geometries = new Set<THREE.BufferGeometry>();
@@ -348,7 +376,7 @@ async function startRun(): Promise<void> {
   renderer.setSize(window.innerWidth, window.innerHeight);
 
   canvas.style.display = 'block';
-  const terrain = createTerrainScene(world, canvas);
+  const terrain = createTerrainScene(world, canvas, { skipFogPatch });
   const sim = createSim(world);
   const input = new InputController(canvas, INPUT_TUNING);
   input.onPause = pauseRun;
@@ -469,6 +497,69 @@ function debugSetVisibility(m: number): void {
   renderFrame(run, 0, 0);
 }
 
+function debugSetPitch(pitchDeg: number): void {
+  const run = active;
+  if (run === null) return;
+  run.sim.setPitchDeg(pitchDeg);
+  const view = copySimView(run.sim.view());
+  run.prevView = view;
+  run.curView = copySimView(run.sim.view());
+  renderFrame(run, 0, 0);
+}
+
+function debugAddTestBox(
+  e: number,
+  n: number,
+  u: number,
+  sizeM: number,
+  hsl: [number, number, number],
+): string {
+  const run = active;
+  if (run === null) return '';
+  const id = `testbox-${++testBoxSeq}`;
+  const geometry = new THREE.BoxGeometry(sizeM, sizeM, sizeM);
+  const color = new THREE.Color().setHSL(
+    hsl[0] / 360,
+    hsl[1],
+    hsl[2],
+    THREE.SRGBColorSpace,
+  );
+  const material = new THREE.MeshBasicMaterial({ color, fog: true });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(e, u, -n);
+  run.terrain.scene.add(mesh);
+  testBoxes.set(id, { mesh, scene: run.terrain.scene });
+  return id;
+}
+
+function debugProjectToScreen(e: number, n: number, u: number): { x: number; y: number } {
+  const run = active;
+  if (run === null) return { x: 0, y: 0 };
+  const camera = run.terrain.camera;
+  camera.updateMatrixWorld();
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  const ndc = new THREE.Vector3(e, u, -n).project(camera);
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (ndc.x * 0.5 + 0.5) * rect.width,
+    y: (0.5 - ndc.y * 0.5) * rect.height,
+  };
+}
+
+function debugTerrainLumaUnfogged(): LumaStats {
+  const run = active;
+  if (run === null) return { mean: 0, std: 0 };
+  const fog = run.terrain.fog.fog;
+  const savedDensity = fog.density;
+  fog.density = 0;
+  run.renderer.render(run.terrain.scene, run.terrain.camera);
+  const rect = canvas.getBoundingClientRect();
+  const stats = lumaStatsOfBox(canvas, 0, rect.height / 3, rect.width, rect.height);
+  fog.density = savedDensity;
+  run.renderer.render(run.terrain.scene, run.terrain.camera);
+  return stats;
+}
+
 startButton.addEventListener('click', () => {
   // P3-T04: unlock/start the Web Audio engine on this user gesture.
   void startRun();
@@ -486,6 +577,7 @@ const debugHost: DebugHost = {
   advance: debugAdvance,
   setFatigue: debugSetFatigue,
   setVisibility: debugSetVisibility,
+  setPitch: debugSetPitch,
   setSeed: (key: string) => {
     const clean = sanitizeSeed(key);
     if (clean !== '') pendingSeed = clean;
@@ -501,6 +593,10 @@ const debugHost: DebugHost = {
   clickToMove: (e: number, n: number) => {
     pendingWalkTarget = { e, n };
   },
+  addTestBox: debugAddTestBox,
+  clearTestBoxes,
+  projectToScreen: debugProjectToScreen,
+  terrainLumaUnfogged: debugTerrainLumaUnfogged,
   getLastEvents: () => lastEvents,
 };
 
