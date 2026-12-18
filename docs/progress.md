@@ -25,3 +25,10 @@
 - P2-T02 ac76b72 tarns, stream carving, stream polylines/widths/mask (ADR 0007)
 - P2-T03 (surfaces part) ac76b72 Ford/Shore/Bog refinement; ADR 0008 hydrology defaults
 - P3-T03 5da6392 camera tilt
+- P3-T04 3959f9e audio engine, buses, noise buffer, lifecycle (P3-A9, P3-A10)
+- P3-T05 3959f9e footstep voices and per-surface recipes (P3-A6, P3-A7)
+- P3-T06 3959f9e chime, UI sounds (P3-A5, P3-A6)
+- P3-T07 3959f9e wind, stream, body beds parameterised; live values from P3-T02 (P3-A8)
+- P3-T08 3959f9e director event/voice mapping and scheduling (P3-A5)
+- P3-T09 3959f9e minimal visual pace beads; settings in Phase 7 (bead state unit test)
+- P3-T10 3959f9e offline render analysis utilities FFT/centroid/RMS (P3-A6..A8)
