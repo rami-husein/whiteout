@@ -67,6 +67,7 @@ export class InputController {
   private wasLocked = false;
   private attached = false;
   onPause: (() => void) | null = null;
+  onPick: ((ndcX: number, ndcY: number) => void) | null = null;
 
   constructor(target: HTMLElement, tuning: InputTuning = DEFAULT_INPUT_TUNING) {
     this.target = target;
@@ -273,7 +274,11 @@ export class InputController {
     }
     if (event.button !== 0) return;
     if (event.target !== this.target) return;
-    if (this.locked) return;
+    if (this.locked) {
+      // Locked click picks at the crosshair (screen centre).
+      this.onPick?.(0, 0);
+      return;
+    }
     this.dragButtonDown = true;
     this.dragDistancePx = 0;
     this.lastClientX = event.clientX;

@@ -41,6 +41,7 @@ export interface WhiteoutDebugApi {
   hold(partial: Partial<SimInput> | null): void;
   setFatigue(f: number): void;
   setVisibility(m: number): void;
+  clickToMove(e: number, n: number): void;
   forceGlimpse(peakM?: number): boolean;
   setSeed(key: string): void;
   startRun(): Promise<void>;
@@ -67,6 +68,7 @@ export interface DebugHost {
   renderNow(): void;
   getHold(): Partial<SimInput> | null;
   setHold(partial: Partial<SimInput> | null): void;
+  clickToMove(e: number, n: number): void;
   getLastEvents(): SimEvent[];
 }
 
@@ -179,6 +181,9 @@ export function createDebugApi(host: DebugHost): WhiteoutDebugApi {
     },
     setVisibility: (m: number) => {
       host.setVisibility(m);
+    },
+    clickToMove: (e: number, n: number) => {
+      host.clickToMove(e, n);
     },
     forceGlimpse: () => {
       console.info('forceGlimpse: available from P4');

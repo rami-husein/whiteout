@@ -8,6 +8,8 @@ interface DebugView {
 interface WhiteoutDebug {
   getView(): DebugView | null;
   teleport(e: number, n: number, yawDeg: number): void;
+  advance(seconds: number): void;
+  clickToMove(e: number, n: number): void;
   rendererInfo(): { calls: number; triangles: number; visibleChunks: number };
   lumaStats(x0: number, y0: number, x1: number, y1: number): { mean: number; std: number };
   screenshot(): string;
@@ -116,6 +118,31 @@ test('A11: W on synthetic:flat for 10 s moves 14 m, pause freezes time, no error
 
   expect(consoleErrors).toEqual([]);
   expect(crossOriginRequests).toEqual([]);
+});
+
+test('P1-T09/T10: click-to-move walks to a target 20 m away via injected walkTarget', async ({
+  page,
+}) => {
+  await page.goto('/?debug=1&seed=synthetic:flat');
+  await page.click('#start');
+  await waitForView(page, 60_000);
+
+  const result = await page.evaluate(() => {
+    const api = (window as unknown as { __whiteout: WhiteoutDebug }).__whiteout;
+    api.teleport(1600, 1600, 0);
+    api.clickToMove(1600, 1620);
+    const t0 = api.getView()?.tS ?? 0;
+    api.advance(20);
+    const view = api.getView();
+    if (view === null) throw new Error('no view');
+    return { e: view.pos.e, n: view.pos.n, dtS: view.tS - t0 };
+  });
+  const distM = Math.hypot(result.e - 1600, result.n - 1620);
+  console.log(
+    `click-to-move: pos=(${result.e.toFixed(3)}, ${result.n.toFixed(3)}) distM=${distM.toFixed(3)} dtS=${result.dtS.toFixed(3)}`,
+  );
+  expect(result.dtS).toBeCloseTo(20, 3);
+  expect(distM).toBeLessThanOrEqual(1.5 + 1e-6);
 });
 
 test('P1-T12: compass HUD visible in run, C toggles sighting and readout', async ({ page }) => {

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import './style.css';
 
 import type { SimEvent, SimInput, SimView } from '../contracts/sim';
-import type { World } from '../contracts/world';
+import type { Vec2, World } from '../contracts/world';
 import {
   BEZEL_FAST_STEP_DEG,
   BEZEL_REPEAT_HZ,
@@ -12,11 +12,13 @@ import {
   CLICK_DRAG_THRESHOLD_PX,
   FOV_DEG,
   MOUSE_RAD_PER_PX,
+  PICK_RANGE_FACTOR,
   SIGHT_SENSITIVITY_FACTOR,
   SIM_DT_S,
 } from '../core/constants';
 import { createSim } from '../core/sim/run';
 import { CameraRig } from '../render/camera';
+import { pickTerrain } from '../render/pick';
 import { createTerrainScene, type TerrainScene } from '../render/scene';
 import { isDebugEnabled } from '../platform/debug';
 import { InputController, type InputTuning } from '../platform/input';
@@ -182,12 +184,16 @@ let pendingSeed = urlSeed !== '' ? urlSeed : 'alpha';
 let active: ActiveRun | null = null;
 let lastEvents: SimEvent[] = [];
 let holdOverride: Partial<SimInput> | null = null;
+let pendingWalkTarget: Vec2 | null = null;
 let startSeq = 0;
 
 function stepRun(run: ActiveRun): void {
   const sampled = run.input.sample(SIM_DT_S, { sensitivity: 1, invertY: false });
+  const target = pendingWalkTarget;
+  pendingWalkTarget = null;
+  const withTarget: SimInput = target === null ? sampled : { ...sampled, walkTarget: target };
   const inputForStep: SimInput =
-    holdOverride !== null ? { ...sampled, ...holdOverride } : sampled;
+    holdOverride !== null ? { ...withTarget, ...holdOverride } : withTarget;
   run.prevView = run.curView;
   run.lastEvents = run.sim.step(inputForStep);
   lastEvents = run.lastEvents;
@@ -223,6 +229,7 @@ function teardownRun(): void {
   if (active === null) return;
   const run = active;
   active = null;
+  pendingWalkTarget = null;
   run.loop.stop();
   run.input.detach();
   run.hud.destroy();
@@ -345,6 +352,18 @@ async function startRun(): Promise<void> {
   const sim = createSim(world);
   const input = new InputController(canvas, INPUT_TUNING);
   input.onPause = pauseRun;
+  input.onPick = (ndcX: number, ndcY: number) => {
+    const run = active;
+    if (run === null || states.state !== 'run' || states.paused) return;
+    const hit = pickTerrain(
+      run.terrain.camera,
+      ndcX,
+      ndcY,
+      run.world,
+      PICK_RANGE_FACTOR * run.curView.visibilityM,
+    );
+    if (hit !== null) pendingWalkTarget = hit;
+  };
   const rig = new CameraRig(terrain.camera);
   const hud = createCompassHud(hudRoot);
 
@@ -396,6 +415,7 @@ async function startRun(): Promise<void> {
 function debugTeleport(e: number, n: number, yawDeg: number): void {
   const run = active;
   if (run === null) return;
+  pendingWalkTarget = null;
   run.sim.teleport(e, n, yawDeg);
   const view = copySimView(run.sim.view());
   run.prevView = view;
@@ -411,8 +431,11 @@ function debugAdvance(seconds: number): void {
   if (run === null) return;
   const steps = Math.max(0, Math.round(seconds * 60));
   for (let i = 0; i < steps; i++) {
+    const target = pendingWalkTarget;
+    pendingWalkTarget = null;
+    const stepInput: SimInput = target === null ? ZERO_INPUT : { ...ZERO_INPUT, walkTarget: target };
     run.prevView = run.curView;
-    run.lastEvents = run.sim.step(ZERO_INPUT);
+    run.lastEvents = run.sim.step(stepInput);
     lastEvents = run.lastEvents;
     run.curView = copySimView(run.sim.view());
   }
@@ -474,6 +497,9 @@ const debugHost: DebugHost = {
   getHold: () => holdOverride,
   setHold: (partial: Partial<SimInput> | null) => {
     holdOverride = partial === null ? null : { ...partial };
+  },
+  clickToMove: (e: number, n: number) => {
+    pendingWalkTarget = { e, n };
   },
   getLastEvents: () => lastEvents,
 };
