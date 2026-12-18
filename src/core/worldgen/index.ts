@@ -51,6 +51,7 @@ export function generateWorld(seedKey: string, opts: WorldOptions = {}): World {
     surface: d.surface,
     streamMask: d.streamMask,
     streams: d.streams,
+    streamWidthM: d.streamWidthM,
     lakes: d.lakes,
     features: d.features,
     start,

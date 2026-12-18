@@ -12,6 +12,7 @@ export interface World {
   surface: Uint8Array;      // one Surface code per heightfield cell
   streamMask: Uint8Array;   // 1600 x 1600, 2 m cells, 1 = stream water
   streams: Polyline[];
+  streamWidthM: number[];   // one entry per stream polyline: the reach's max width in metres
   lakes: { surfaceM: number; outline: Polyline }[];
   features: Feature[]; start: Feature; hut: Feature; huts: Feature[];
   door: Vec2; startYawDeg: number;

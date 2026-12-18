@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test';
 
 interface WorldHashes {
   heightfield: string;
+  streamMask: string;
   features: string;
+  names: string;
   world: string;
 }
 

@@ -7,6 +7,10 @@ import {
   GRID_N,
   HF_OFFSET_M,
   STREAM_MASK_N,
+  STREAM_WIDTH_BASE_M,
+  STREAM_WIDTH_MAX_M,
+  TARN_COUNT_MAX,
+  TARN_COUNT_MIN,
   V0_MAX_M,
   V0_MIN_M,
   WIND_FIRST_SHIFT_MAX_S,
@@ -65,6 +69,29 @@ export function validateWorld(w: World): string[] {
 
   if (w.streamMask.length !== STREAM_MASK_N * STREAM_MASK_N) {
     problems.push(`streamMask length ${w.streamMask.length} !== ${STREAM_MASK_N * STREAM_MASK_N}`);
+  }
+
+  if (w.streamWidthM.length !== w.streams.length) {
+    problems.push(`streamWidthM length ${w.streamWidthM.length} !== streams length ${w.streams.length}`);
+  }
+  for (let k = 0; k < w.streamWidthM.length; k++) {
+    const width = w.streamWidthM[k] as number;
+    if (!(width >= STREAM_WIDTH_BASE_M && width <= STREAM_WIDTH_MAX_M)) {
+      problems.push(
+        `streamWidthM[${k}] ${width} outside [${STREAM_WIDTH_BASE_M}, ${STREAM_WIDTH_MAX_M}]`,
+      );
+      break;
+    }
+  }
+
+  // Synthetic dev worlds skip hydrology; generated worlds must carry its outputs.
+  if (!w.spec.seedKey.startsWith('synthetic:')) {
+    if (w.streams.length === 0) {
+      problems.push('streams empty');
+    }
+    if (w.lakes.length < TARN_COUNT_MIN || w.lakes.length > TARN_COUNT_MAX) {
+      problems.push(`lakes count ${w.lakes.length} outside [${TARN_COUNT_MIN}, ${TARN_COUNT_MAX}]`);
+    }
   }
 
   if (!insideWorld(w.start.pos.e, w.start.pos.n)) {

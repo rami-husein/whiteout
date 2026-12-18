@@ -76,6 +76,7 @@ export function synthWorld(
     surface,
     streamMask: new Uint8Array(STREAM_MASK_N * STREAM_MASK_N),
     streams: [],
+    streamWidthM: [],
     lakes: [],
     features: [start, hut],
     start,

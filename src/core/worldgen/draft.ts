@@ -12,7 +12,13 @@ export interface WorldDraft {
   surface: Uint8Array;
   streamMask: Uint8Array;
   streams: Polyline[];
+  streamWidthM: number[];
   lakes: { surfaceM: number; outline: Polyline }[];
+  // Draft-only hydrology intermediates for later worldgen stages and tests.
+  flowAcc: Uint32Array | null;
+  flowReceiver: Int32Array | null;
+  lakeMask: Uint8Array | null;
+  lakeCellCounts: number[];
   features: Feature[];
   start: Feature | null;
   hut: Feature | null;
@@ -37,7 +43,12 @@ export function createWorldDraft(seedKey: string, dayNo: number | null): WorldDr
     surface: new Uint8Array(GRID_N * GRID_N),
     streamMask: new Uint8Array(STREAM_MASK_N * STREAM_MASK_N),
     streams: [],
+    streamWidthM: [],
     lakes: [],
+    flowAcc: null,
+    flowReceiver: null,
+    lakeMask: null,
+    lakeCellCounts: [],
     features: [],
     start: null,
     hut: null,

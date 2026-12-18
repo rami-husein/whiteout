@@ -5,7 +5,9 @@ import { sha256Hex, utf8Bytes } from '../sha256';
 
 export interface WorldHashes {
   heightfield: string;
+  streamMask: string;
   features: string;
+  names: string;
   world: string;
 }
 
@@ -71,7 +73,10 @@ export function heightfieldBytesLE(hf: Heightfield): Uint8Array {
 
 export function worldHashes(w: World): WorldHashes {
   const heightfield = sha256Hex(heightfieldBytesLE(w.hf));
+  const streamMask = sha256Hex(w.streamMask);
   const features = sha256Hex(utf8Bytes(canonicalJson(w.features)));
-  const world = sha256Hex(utf8Bytes(`${heightfield}:${features}`));
-  return { heightfield, features, world };
+  // Placeholder names hash until P2-T04 fills the names stage.
+  const names = sha256Hex(utf8Bytes(canonicalJson(w.features.map((f) => f.name))));
+  const world = sha256Hex(utf8Bytes(`${heightfield}:${features}:${streamMask}`));
+  return { heightfield, streamMask, features, names, world };
 }

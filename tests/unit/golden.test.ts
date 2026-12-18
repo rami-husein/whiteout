@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { WORLDGEN_VERSION } from '../../src/core/constants';
 import type { WorldHashes } from '../../src/core/worldgen/hash';
-import { computeGoldens, GOLDEN_SEEDS } from '../../tools/golden';
+import { computeGoldens, GOLDEN_FIELDS, GOLDEN_SEEDS } from '../../tools/golden';
 
 const GOLDEN_PATH = fileURLToPath(new URL('../golden/worlds.json', import.meta.url));
 
@@ -13,9 +13,7 @@ interface GoldenFile {
   seeds: Record<string, WorldHashes>;
 }
 
-const FIELDS: ReadonlyArray<keyof WorldHashes> = ['heightfield', 'features', 'world'];
-
-describe('golden worlds (TDD 1.5.4, P1-T09 A1)', () => {
+describe('golden worlds (TDD 1.5.4, P1-T09 A1; P2-A2)', () => {
   if (process.env.GOLDEN_UPDATE === '1') {
     it('regenerates tests/golden/worlds.json', () => {
       const seeds = computeGoldens(GOLDEN_SEEDS);
@@ -43,7 +41,7 @@ describe('golden worlds (TDD 1.5.4, P1-T09 A1)', () => {
           mismatches.push(`golden mismatch for ${seed}: not computed`);
           continue;
         }
-        for (const field of FIELDS) {
+        for (const field of GOLDEN_FIELDS) {
           if (expectedHashes[field] !== actualHashes[field]) {
             mismatches.push(
               `golden mismatch for ${seed}: ${field} expected ${expectedHashes[field]} got ${actualHashes[field]}`,
