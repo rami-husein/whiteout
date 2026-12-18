@@ -24,3 +24,4 @@
 - P2-T01 ac76b72 priority-flood (core min-heap), D8 flow direction, accumulation
 - P2-T02 ac76b72 tarns, stream carving, stream polylines/widths/mask (ADR 0007)
 - P2-T03 (surfaces part) ac76b72 Ford/Shore/Bog refinement; ADR 0008 hydrology defaults
+- P3-T03 5da6392 camera tilt
