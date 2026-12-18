@@ -39,3 +39,4 @@
 - P2-T04 fix b3cc64e hydrology routing jitter J=6 units (ADR 0010); previews regenerated, 50-seed hydrology suite green
 - P2-T04 fix b3cc64e bench strict A10/P2-A3 budgets only with BENCH=1, loose 10 s bound otherwise; check:all runs strict bench; hydrology/surfaces timing assertions strict only under BENCH=1 to avoid full-suite contention flakes
 - P2-T04 628b85b ridges as bounded maximin paths (MaxHeap Dijkstra, ADR 0011); 130/198 eligible slots survive the 150 m drop, 1/3/4 min/median/max ridges per seed; fatigue 1 h test timeout 60 s
+- P2-T07 e53f063 map renderer (layers, labels, legend) + worker contours (P2-A4, A8, A9, A10)
