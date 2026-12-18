@@ -16,3 +16,5 @@
 - P1-T12 596d202+6909394 compass HUD and sighting view, wired into run
 - P1-T15 10d018b A8 fog, A9 budget, A10 bench, A12 screenshots, luma proxy
 - P1-T04 13ca4fb terrain retune (ADR 0005 rev 2)
+- P3-T01 373356b stride/fatigue/chime
+- P3-T01 ADR 0009 chime event carries triple flag
