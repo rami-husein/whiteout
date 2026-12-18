@@ -8,6 +8,7 @@ export const GRID_N = 801; // cells per side, Fixed
 export const HF_OFFSET_M = 64; // m, Fixed
 export const HF_UNIT_M = 1 / 16; // m, Fixed
 export const SEA_LEVEL_M = 0; // m, Fixed
+export const STREAM_MASK_N = 1600; // cells per side (2 m cells), Fixed
 export const AM = 480; // terrain amplitude m, Tunable
 export const AR = 340; // terrain amplitude m, Tunable
 export const AH = 8; // terrain amplitude m, Tunable
@@ -64,6 +65,8 @@ export const WOBBLE_DEG = 2.5; // degrees, Tunable
 export const BEZEL_STEP_DEG = 1; // degrees, Tunable
 export const BEZEL_FAST_STEP_DEG = 5; // degrees, Tunable
 export const TRACK_HZ = 2; // samples/s, Fixed
+export const SUN_ELEVATION_DEG = 18; // degrees, Fixed (TDD P1.3)
+export const DECLINATION_DEG = 0; // degrees, Fixed (D8)
 
 // --- Phase 2: map / hydrology ---
 export const LAKE_BLOCK_DEPTH_M = 0.5; // m, Fixed
@@ -95,6 +98,7 @@ export const WIND_SHIFT_COUNT_MIN = 2; // count, Tunable
 export const WIND_SHIFT_COUNT_MAX = 4; // count, Tunable
 export const WIND_SHIFT_WINDOW_MIN_S = 240; // s, Tunable
 export const WIND_SHIFT_WINDOW_MAX_S = 1500; // s, Tunable
+export const WIND_FIRST_SHIFT_MAX_S = 1200; // s, Fixed (TDD 538: first shift before 1200 s)
 export const WIND_SHIFT_MIN_DEG = 25; // degrees, Tunable
 export const WIND_SHIFT_MAX_DEG = 70; // degrees, Tunable
 export const WIND_SHIFT_RAMP_S = 20; // s, Tunable

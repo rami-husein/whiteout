@@ -1,6 +1,7 @@
 // Terrain stage (TDD P1.1). Determinism-safe operations only (TDD 1.5.1).
 
 import type { Heightfield } from '../../contracts/world';
+import type { WorldDraft, WorldOptions } from './draft';
 import {
   AH,
   AM,
@@ -119,4 +120,10 @@ export function generateTerrain(rng: Rng): Heightfield {
   }
 
   return hf;
+}
+
+export function terrainStage(d: WorldDraft, rng: Rng, opts: WorldOptions): WorldDraft {
+  void opts;
+  d.hf = generateTerrain(rng);
+  return d;
 }
