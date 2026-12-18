@@ -57,14 +57,26 @@ export function bfsDistanceSteps(sourceMask: Uint8Array, n: number): Int32Array 
   return dist;
 }
 
+export interface FloodResult {
+  filled: Int32Array;
+  /** Cell from which the flood reached each cell; -1 for outlets (sea/edge). */
+  parent: Int32Array;
+  /** Cells in heap pop order; every parent is popped before its children. */
+  popOrder: Int32Array;
+}
+
 /**
  * Priority-Flood with an epsilon raise of 1 unit above the spill cell (TDD P2.1
  * step 2). Sea cells (height <= 0 m) and map-edge cells are outlets. The result
- * is a routing surface only; the input heights are not modified.
+ * is a routing surface only; the input heights are not modified. Also records
+ * each cell's discovery parent and the full heap pop order (ADR 0010).
  */
-export function priorityFlood(heights: Int32Array, n: number): Int32Array {
+export function priorityFloodWithParents(heights: Int32Array, n: number): FloodResult {
   const total = n * n;
   const filled = new Int32Array(total);
+  const parent = new Int32Array(total).fill(-1);
+  const popOrder = new Int32Array(total);
+  let popCount = 0;
   const visited = new Uint8Array(total);
   const heap = new MinHeap(total);
 
@@ -86,6 +98,8 @@ export function priorityFlood(heights: Int32Array, n: number): Int32Array {
     if (cell < 0) {
       break;
     }
+    popOrder[popCount] = cell;
+    popCount++;
     const spill = heap.lastKey;
     const i = cell % n;
     const j = (cell - i) / n;
@@ -100,6 +114,7 @@ export function priorityFlood(heights: Int32Array, n: number): Int32Array {
         continue;
       }
       visited[nb] = 1;
+      parent[nb] = cell;
       const raw = heights[nb] as number;
       const raised = spill + MAX_FILL_RAISE;
       const f = raw > raised ? raw : raised;
@@ -107,7 +122,15 @@ export function priorityFlood(heights: Int32Array, n: number): Int32Array {
       heap.push(f, nb);
     }
   }
-  return filled;
+  return { filled, parent, popOrder };
+}
+
+/**
+ * Priority-Flood wrapper returning only the filled routing surface (TDD P2.1
+ * step 2). Sea cells (height <= 0 m) and map-edge cells are outlets.
+ */
+export function priorityFlood(heights: Int32Array, n: number): Int32Array {
+  return priorityFloodWithParents(heights, n).filled;
 }
 
 /**
@@ -155,11 +178,19 @@ export function flowDirections(filled: Int32Array, n: number): Int32Array {
 }
 
 /**
- * Flow accumulation (TDD P2.1 step 4): each land cell starts at 1, cells are
- * processed by filled height descending (counting sort, index ascending within
- * equal height) and their count is added to their receiver.
+ * Flow accumulation (TDD P2.1 step 4): each land cell starts at 1 and adds its
+ * count to its receiver. When popOrder is supplied (ADR 0010) cells are
+ * processed in reversed priority-flood pop order, which is consistent with
+ * both D8 receivers on the filled surface and flood-parent receivers through
+ * raised cells (children are always popped after their parent). Otherwise the
+ * original filled-height descending counting sort is used.
  */
-export function accumulate(filled: Int32Array, receiver: Int32Array, n: number): Uint32Array {
+export function accumulate(
+  filled: Int32Array,
+  receiver: Int32Array,
+  n: number,
+  popOrder?: Int32Array,
+): Uint32Array {
   const total = n * n;
   const acc = new Uint32Array(total);
   let minH = filled[0] as number;
@@ -175,6 +206,19 @@ export function accumulate(filled: Int32Array, receiver: Int32Array, n: number):
     if (h > maxH) {
       maxH = h;
     }
+  }
+  if (popOrder !== undefined) {
+    if (popOrder.length !== total) {
+      throw new Error(`accumulate: popOrder length ${popOrder.length} !== ${total}`);
+    }
+    for (let q = total - 1; q >= 0; q--) {
+      const cell = popOrder[q] as number;
+      const r = receiver[cell] as number;
+      if (r >= 0) {
+        acc[r] = (acc[r] as number) + (acc[cell] as number);
+      }
+    }
+    return acc;
   }
   const range = maxH - minH + 1;
   const counts = new Uint32Array(range);

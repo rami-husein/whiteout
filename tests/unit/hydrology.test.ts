@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { createWorldDraft } from '../../src/core/worldgen/draft';
-import { accumulate, flowDirections, priorityFlood } from '../../src/core/worldgen/flood';
+import {
+  accumulate,
+  flowDirections,
+  priorityFlood,
+  priorityFloodWithParents,
+} from '../../src/core/worldgen/flood';
 import { hydrologyStage } from '../../src/core/worldgen/hydrology';
 import { worldSeedString } from '../../src/core/worldgen/index';
 import { terrainStage } from '../../src/core/worldgen/terrain';
@@ -101,5 +106,38 @@ describe('synthetic D8 flow and Priority-Flood checks (P2.1 steps 2-4)', () => {
     expect(steps).toBeLessThanOrEqual(n);
     const ci = cur % n;
     expect(ci === 0 || ci === n - 1).toBe(true);
+  });
+
+  it('records flood parents and pop order consistent with receivers (ADR 0010)', () => {
+    const n = 9;
+    const heights = new Int32Array(n * n);
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        heights[j * n + i] = 3000 - i * 100;
+      }
+    }
+    const center = 4 * n + 4;
+    heights[center] = 1500;
+    const flood = priorityFloodWithParents(heights, n);
+    expect(flood.popOrder.length).toBe(n * n);
+    // East and south-east neighbours share height 2500; ties pick cell 32.
+    expect(flood.parent[center]).toBe(3 * n + 5);
+    expect(flood.filled[center]).toBeGreaterThan(heights[center] as number);
+
+    const popIndex = new Int32Array(n * n);
+    for (let q = 0; q < flood.popOrder.length; q++) {
+      popIndex[flood.popOrder[q] as number] = q;
+    }
+    for (let cell = 0; cell < n * n; cell++) {
+      const parent = flood.parent[cell] as number;
+      if (parent >= 0) {
+        expect(popIndex[parent] as number).toBeLessThan(popIndex[cell] as number);
+      }
+    }
+
+    const receiver = flowDirections(flood.filled, n);
+    const counting = accumulate(flood.filled, receiver, n);
+    const popOrdered = accumulate(flood.filled, receiver, n, flood.popOrder);
+    expect(popOrdered).toEqual(counting);
   });
 });

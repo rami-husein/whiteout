@@ -33,7 +33,7 @@ import {
   accumulate,
   bfsDistanceSteps,
   flowDirections,
-  priorityFlood,
+  priorityFloodWithParents,
   SEA_LEVEL_DATA,
 } from './flood';
 import {
@@ -237,9 +237,24 @@ export function hydrologyStage(d: WorldDraft, rng: Rng, opts: WorldOptions): Wor
       routed[cell] = jh <= SEA_LEVEL_DATA ? SEA_LEVEL_DATA + 1 : jh;
     }
   }
-  const filled = priorityFlood(routed, n);
-  const receiver = flowDirections(filled, n);
-  const flowAcc = accumulate(filled, receiver, n);
+  const flood = priorityFloodWithParents(routed, n);
+  const filled = flood.filled;
+  // Cells raised by the flood route to the neighbour from which the flood
+  // reached them, producing tree-like channels through filled flats instead of
+  // planar D8 ramps (ADR 0010). Other cells keep D8 on the jittered filled
+  // surface. Every receiver has a strictly lower filled height (or is -1 at an
+  // outlet), so the reversed flood pop order is a valid accumulation order.
+  const d8 = flowDirections(filled, n);
+  const receiver = new Int32Array(total);
+  for (let cell = 0; cell < total; cell++) {
+    const parent = flood.parent[cell] as number;
+    if ((filled[cell] as number) > (routed[cell] as number) && parent >= 0) {
+      receiver[cell] = parent;
+    } else {
+      receiver[cell] = d8[cell] as number;
+    }
+  }
+  const flowAcc = accumulate(filled, receiver, n, flood.popOrder);
 
   const isStream = new Uint8Array(total);
   for (let cell = 0; cell < total; cell++) {
