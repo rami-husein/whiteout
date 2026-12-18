@@ -41,3 +41,5 @@
 - P2-T04 628b85b ridges as bounded maximin paths (MaxHeap Dijkstra, ADR 0011); 130/198 eligible slots survive the 150 m drop, 1/3/4 min/median/max ridges per seed; fatigue 1 h test timeout 60 s
 - P2-T07 e53f063 map renderer (layers, labels, legend) + worker contours (P2-A4, A8, A9, A10)
 - P2-T02 e86853b raised cells follow Priority-Flood parents, accumulation in reversed pop order (ADR 0010 append); 50-seed hydrology green (length 10.61-14.44 km, sources 22-31); some straight filled-ramp runs remain (alpha 479 m, stat-0 460 m) because parent = lowest-filled neighbour on planar epsilon ramps
+- P2-T08 f76f74a map sheet: 58% bottom sheet + F full mode with 150 ms slide, camera horizon offset (0.21 H), pan/zoom clamped 0.3-3 px/m, ruler, arrow-key look 60 deg/s, elevation assist (?assist=1), compass kept in top band, stream bed wired with 0.25 s silence timeout (P2-A6)
+- P2-T10 f76f74a map-side pencil fixes: cursor-to-world marks from sheet, P/double-click place, Backspace remove last, marks-only overlay (truth never reaches the sheet), 13 placements store 12 (P2-A7)
