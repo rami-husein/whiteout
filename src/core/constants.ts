@@ -1,0 +1,144 @@
+// All gameplay constants (TDD Appendix A + Phase 1 text). Units and tags are noted per line.
+
+// --- Phase 1: world / heightfield ---
+export const WORLDGEN_VERSION = 1; // version, Fixed
+export const WORLD_SIZE_M = 3200; // m, Fixed
+export const CELL_M = 4; // m, Fixed
+export const GRID_N = 801; // cells per side, Fixed
+export const HF_OFFSET_M = 64; // m, Fixed
+export const HF_UNIT_M = 1 / 16; // m, Fixed
+export const SEA_LEVEL_M = 0; // m, Fixed
+export const AM = 260; // terrain amplitude m, Tunable
+export const AR = 110; // terrain amplitude m, Tunable
+export const AH = 16; // terrain amplitude m, Tunable
+
+// --- Phase 1: terrain recipe (TDD P1.1) ---
+export const TERRAIN_WARP_M = 60; // m, Tunable
+export const TERRAIN_WARP_SCALE_M = 700; // m, Tunable
+export const TERRAIN_MASS_SCALE_M = 1400; // m, Tunable
+export const TERRAIN_RIDGE_SCALE_M = 650; // m, Tunable
+export const TERRAIN_HILLS_SCALE_M = 220; // m, Tunable
+export const TERRAIN_COAST_SCALE_M = 900; // m, Tunable
+export const TERRAIN_BASE_M = 40; // m, Tunable
+export const TERRAIN_COAST_NOISE = 0.22; // fraction, Tunable
+export const TERRAIN_MASK_EDGE0 = 0.55; // radial fraction, Tunable
+export const TERRAIN_MASK_EDGE1 = 0.98; // radial fraction, Tunable
+export const TERRAIN_SEABED_M = 14; // m, Tunable
+
+// --- Phase 1: basic surfaces (TDD P1.2) ---
+export const SURF_ROCK_G = 0.62; // gradient (rise/run), Tunable
+export const SURF_ROCK_HIGH_M = 420; // m, Tunable
+export const SURF_ROCK_HIGH_G = 0.40; // gradient (rise/run), Tunable
+export const SURF_SCREE_G = 0.38; // gradient (rise/run), Tunable
+export const SURF_SNOW_M = 430; // m, Tunable
+export const SURF_SNOW_MAX_G = 0.30; // gradient (rise/run), Tunable
+export const SURF_SNOW_NOISE = 0.25; // noise threshold, Tunable
+export const SURF_SNOW_SCALE_M = 160; // m, Tunable
+export const SURF_BOG_MAX_G = 0.06; // gradient (rise/run), Tunable
+export const SURF_BOG_MAX_M = 90; // m, Tunable
+
+// --- Phase 1: rendering / fog / camera / input ---
+export const CHUNK_M = 128; // m, Tunable
+export const LOD0_MAX_M = 192; // m, Tunable
+export const LOD1_MAX_M = 448; // m, Tunable
+export const V0_DEFAULT_M = 38; // m, Tunable
+export const V0_MIN_M = 30; // m, Tunable
+export const V0_MAX_M = 48; // m, Tunable
+export const FOG_K = 1.7308; // dimensionless, Fixed
+export const R_DRAW_FACTOR = 1.3; // dimensionless, Tunable
+export const R_DRAW_MARGIN_M = 128; // m, Tunable
+export const EYE_HEIGHT_M = 1.7; // m, Fixed
+export const WALK_SPEED_MPS = 1.4; // m/s, Tunable
+export const BACK_FACTOR = 0.6; // dimensionless, Tunable
+export const STRAFE_FACTOR = 0.8; // dimensionless, Tunable
+export const SLOPE_SPEED_K = 4.0; // dimensionless, Tunable
+export const MAX_WALKABLE_GRADIENT = 0.78; // gradient (rise/run), Tunable
+export const SEA_BLOCK_DEPTH_M = 0.3; // m, Fixed
+export const FOV_DEG = 70; // degrees, Tunable
+export const SIGHT_FOV_DEG = 45; // degrees, Tunable
+export const PITCH_LIMIT_DEG = 70; // degrees, Tunable
+export const NEEDLE_ZETA = 0.45; // damping ratio, Tunable
+export const NEEDLE_WN = 9; // rad/s, Tunable
+export const SIGHT_ZETA = 0.8; // damping ratio, Tunable
+export const WOBBLE_DEG = 2.5; // degrees, Tunable
+export const BEZEL_STEP_DEG = 1; // degrees, Tunable
+export const BEZEL_FAST_STEP_DEG = 5; // degrees, Tunable
+export const TRACK_HZ = 2; // samples/s, Fixed
+
+// --- Phase 2: map / hydrology ---
+export const LAKE_BLOCK_DEPTH_M = 0.5; // m, Fixed
+export const STREAM_ACC_MIN = 3000; // cells, Tunable
+export const CONTOUR_INTERVAL_M = 10; // m, Fixed
+export const CONTOUR_INDEX_EVERY_M = 50; // m, Fixed
+export const GRID_SQUARE_M = 500; // m, Fixed
+export const MAX_FIXES = 12; // count, Tunable
+export const MAP_SHEET_FRACTION = 0.58; // screen fraction, Tunable
+
+// --- Phase 3: pace, stride, fatigue, audio ---
+export const BASE_PACES_PER_100M = 65; // double paces per 100 m, Fixed (briefed)
+export const BASE_DOUBLE_PACE_M = 100 / BASE_PACES_PER_100M; // m per double pace, Fixed (briefed)
+export const SLOPE_STRIDE_K = 1.2; // dimensionless, Tunable
+export const DOWNHILL_STRIDE_MAX = 1.10; // stride factor, Tunable
+// Indexed by Surface enum: Grass=0, Scree=1, Rock=2, Bog=3, Snow=4, Ford=5, Shore=6.
+export const SURFACE_STRIDE_FACTOR: readonly number[] = [1.00, 0.87, 0.95, 0.88, 0.80, 0.85, 0.95]; // stride factor, Tunable
+export const SURFACE_SPEED_FACTOR: readonly number[] = [1.00, 0.85, 0.95, 0.80, 0.80, 0.85, 0.95]; // speed factor, Tunable
+export const ASCENT_EFFORT_M = 8.33; // effort m per ascent m, Fixed (Naismith)
+export const FATIGUE_TAU_M = 4000; // m, Tunable
+export const FATIGUE_MAX_STRIDE_LOSS = 0.18; // stride fraction, Tunable
+export const CHIME_EVERY_DOUBLE_PACES = 65; // double paces, Tunable
+export const CHIME_BUNDLE = 10; // every Nth chime, Tunable
+export const CAMERA_TILT_GAIN = 0.5; // dimensionless, Tunable
+export const CAMERA_TILT_MAX_DEG = 7; // degrees, Tunable
+export const CAMERA_TILT_TAU_S = 0.25; // s, Tunable
+export const STREAM_AUDIBLE_M = 45; // m, Tunable
+export const WIND_SHIFT_COUNT_MIN = 2; // count, Tunable
+export const WIND_SHIFT_COUNT_MAX = 4; // count, Tunable
+export const WIND_SHIFT_WINDOW_MIN_S = 240; // s, Tunable
+export const WIND_SHIFT_WINDOW_MAX_S = 1500; // s, Tunable
+export const WIND_SHIFT_MIN_DEG = 25; // degrees, Tunable
+export const WIND_SHIFT_MAX_DEG = 70; // degrees, Tunable
+export const WIND_SHIFT_RAMP_S = 20; // s, Tunable
+export const HEADING_WANDER_DEG_PER_100M = 0; // degrees per 100 m, Fixed (D3)
+
+// --- Phase 4: glimpse / weather ---
+export const FAR_TILE_M = 512; // m, Tunable
+export const FAR_TILE_STEP_M = 16; // m, Tunable
+export const GLIMPSE_FIRST_MIN_S = 60; // s, Tunable
+export const GLIMPSE_FIRST_MAX_S = 90; // s, Tunable
+export const GLIMPSE_GAP_MIN_S = 180; // s, Tunable
+export const GLIMPSE_GAP_MAX_S = 300; // s, Tunable
+export const GLIMPSE_PREWARM_S = 1.0; // s, Tunable
+export const GLIMPSE_RAMP_IN_S = 0.5; // s, Tunable
+export const GLIMPSE_HOLD_S = 1.1; // s, Tunable
+export const GLIMPSE_RAMP_OUT_S = 1.0; // s, Tunable
+export const GLIMPSE_MAX_PER_RUN = 8; // count, Tunable
+export const GLIMPSE_PEAK_BASE_M = 350; // m, Tunable
+export const GLIMPSE_PEAK_PER_RELIEF = 5; // m per m of relief, Tunable
+export const GLIMPSE_PEAK_MAX_M = 900; // m, Tunable
+export const EARNED_RELIEF_M = 12; // m, Tunable
+export const EARNED_MAX_GRADIENT = 0.15; // gradient (rise/run), Tunable
+export const EARNED_DWELL_S = 3; // s, Tunable
+export const EARNED_COOLDOWN_S = 90; // s, Tunable
+export const GLIMPSE_WINDOW_FULL_DEG = 35; // degrees, Tunable
+export const GLIMPSE_WINDOW_NONE_DEG = 75; // degrees, Tunable
+export const GLIMPSE_LIFT = 0.2; // dimensionless, Tunable
+export const GLIMPSE_FIX_WINDOW_S = 20; // s, Tunable
+
+// --- Phase 5: run / cold / beacon ---
+export const RUN_DIST_MIN_M = 1100; // m, Tunable
+export const RUN_DIST_MAX_M = 1700; // m, Tunable
+export const ARRIVE_RADIUS_M = 15; // m, Tunable
+export const COLD_MOVING_MINUTES = 50; // minutes, Tunable
+export const COLD_STANDING_FACTOR = 0.25; // rate factor, Tunable
+export const COLD_EXPOSURE_GAIN = 0.5; // dimensionless, Tunable
+export const BEACON_FOG_FACTOR = 0.30; // dimensionless, Tunable
+
+// --- Phase 7: share / daily seed / adaptive quality ---
+export const SHARE_GRID = 10; // cells per side, Fixed
+export const SHARE_CELL_M = 320; // m, Fixed
+export const SHARE_MAX_CHARS = 280; // characters, Fixed
+export const SHARE_URL = 'https://rami-husein.github.io/whiteout'; // URL, Fixed
+export const DAY_ONE_UTC = '2027-01-01'; // ISO date, Open (Appendix D)
+export const AQ_LOWER_MS = 22; // ms (p95 frame time), Tunable
+export const AQ_RAISE_MS = 12; // ms (p95 frame time), Tunable
+export const AQ_RAISE_AFTER_S = 15; // s, Tunable
