@@ -21,3 +21,6 @@
 - P2-T05 4868c9b contours
 - P2-T06 9f99973 hillshade bitmap (1600x1600, 2 m/px, worker `withHillshade`, `loadWorldWithHillshade`)
 - P2-T09 9f99973 ruler measure and 500 m grid reference (P2-A5)
+- P2-T01 ac76b72 priority-flood (core min-heap), D8 flow direction, accumulation
+- P2-T02 ac76b72 tarns, stream carving, stream polylines/widths/mask (ADR 0007)
+- P2-T03 (surfaces part) ac76b72 Ford/Shore/Bog refinement; ADR 0008 hydrology defaults
