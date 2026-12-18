@@ -41,7 +41,10 @@ export class CameraRig {
         : 0;
 
     this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.x = cur.pitchRad + cur.tiltRad;
+    // Three.js cameras look down local -Z; positive rotation.x lifts the view
+    // toward +Y, so positive pitch/tilt looks up. Reduced motion turns tilt off.
+    const tilt = opts.reducedMotion ? 0 : cur.tiltRad;
+    this.camera.rotation.x = cur.pitchRad + tilt;
     this.camera.rotation.y = -yaw;
     this.camera.rotation.z = 0;
     this.camera.position.set(e, eyeU + bob, -n);

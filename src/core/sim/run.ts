@@ -38,6 +38,7 @@ import {
   type BlockReason,
 } from './move';
 import { strideM, surfaceSpeedFactor } from './stride';
+import { stepTilt, tiltTargetRad, viewGradient } from './tilt';
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -117,6 +118,7 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
   let posN = spawn.n;
   let yawRad = (opts.startYawDeg ?? world.startYawDeg) * DEG_TO_RAD;
   let pitchRad = 0;
+  let tiltRad = 0;
   let eyeU = heightAt(world.hf, posE, posN) + EYE_HEIGHT_M;
   let stepPhase = 0;
   let foot: 'L' | 'R' = 'L';
@@ -274,6 +276,10 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       const targetEyeU = heightAt(world.hf, posE, posN) + EYE_HEIGHT_M;
       eyeU += (targetEyeU - eyeU) * (1 - Math.exp(-dt / EYE_SMOOTH_TAU_S));
 
+      // Terrain sense: gradient straight ahead of the camera at the current position.
+      const gView = viewGradient(world.hf, posE, posN, yawRad);
+      tiltRad = stepTilt(tiltRad, tiltTargetRad(gView), dt);
+
       stepCompass(compass, {
         dtS: dt,
         trueHeadingDeg: wrapDeg(yawRad * RAD_TO_DEG),
@@ -299,7 +305,7 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       eyeU,
       yawRad,
       pitchRad,
-      tiltRad: 0,
+      tiltRad,
       stepPhase,
       moving,
       mapOpen,
@@ -330,6 +336,7 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       pos: { e: posE, n: posN },
       yawRad,
       pitchRad,
+      tiltRad,
       eyeU,
       stepPhase,
       foot,
@@ -367,6 +374,8 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
     walkTarget = null;
     stepPhase = Math.floor(stepPhase);
     moving = false;
+    // Teleport resets tilt to 0 and lets it converge to the new view gradient.
+    tiltRad = 0;
   }
 
   return {

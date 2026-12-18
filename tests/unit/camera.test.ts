@@ -63,6 +63,18 @@ describe('P1-T10 camera rig', () => {
     expect(camera.far).toBeCloseTo(drawRadiusM(38) + 200, 6);
   });
 
+  it('adds tilt to pitch, and reduced motion ignores tilt', () => {
+    const camera = makeCamera();
+    const rig = new CameraRig(camera);
+    const view = makeView({ pitchRad: 0.1, tiltRad: 0.05 });
+
+    rig.apply(view, view, 1, { reducedMotion: false, fovDeg: 70, dtS: 0 });
+    expect(camera.rotation.x).toBeCloseTo(0.15, 6);
+
+    rig.apply(view, view, 1, { reducedMotion: true, fovDeg: 70, dtS: 0 });
+    expect(camera.rotation.x).toBeCloseTo(0.1, 6);
+  });
+
   it('interpolates yaw across the -pi/pi seam by the shortest angle', () => {
     const camera = makeCamera();
     const rig = new CameraRig(camera);
