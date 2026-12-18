@@ -5,3 +5,10 @@
 - P1-T04 dc9c3b7 terrain recipe and tuning (ADR 0005)
 - P1-T11 c0db2bc compass needle spring model (A7)
 - P1-T05 2190a5d world assembly, surfaces, placeholder sites, stubs
+- P1-T06 a6f8f63 worldgen worker, world hash, goldens (A1)
+- P1-T07 9ba5f35 chunk renderer
+- P1-T08 9ba5f35 fog controller and radial patch
+- P1-T09 6b903b9 sim controller
+- P1-T14 6b903b9 track recorder
+- P1-T10 5958d1a input, pointer lock, camera rig
+- P1-T13 5958d1a app shell, title, pause, debug API
