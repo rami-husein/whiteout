@@ -11,6 +11,7 @@ import {
   CHIME_BUNDLE,
   CHIME_EVERY_DOUBLE_PACES,
   CHIME_TRUE_EVERY_M,
+  EXPOSURE_UPDATE_S,
   EYE_HEIGHT_M,
   EYE_SMOOTH_TAU_S,
   GRID_N,
@@ -18,6 +19,8 @@ import {
   SEA_BLOCK_DEPTH_M,
   SIM_DT_S,
   SPAWN_OFFSET_M,
+  STREAM_AUDIBLE_M,
+  STREAM_NEAR_INTERVAL_S,
   WALK_SPEED_MPS,
   WALK_TARGET_ARRIVE_M,
   WALK_TARGET_TURN_DEG_PER_S,
@@ -27,9 +30,12 @@ import { heightAt, idx } from '../hf';
 import { clamp, wrapDeg } from '../math';
 import { TrackRecorder } from '../score/record';
 import { createCompass, stepCompass, type CompassState } from './compass';
+import { crestExposure } from './exposure';
 import { effortForFatigue, fatigueFromEffort } from './fatigue';
+import { addFix, cloneFix, cloneFixes, removeLastFix } from './fixes';
 import {
   attemptMove,
+  buildLakeGrid,
   directionFactor,
   directionFromLocal,
   directionalGradient,
@@ -38,14 +44,16 @@ import {
   type BlockReason,
 } from './move';
 import { strideM, surfaceSpeedFactor } from './stride';
+import { buildStreamIndex, nearestStream as nearestStreamAt, type StreamReading } from './streamIndex';
 import { stepTilt, tiltTargetRad, viewGradient } from './tilt';
+import { windFromDegAt } from './wind';
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 const PITCH_LIMIT_RAD = PITCH_LIMIT_DEG * DEG_TO_RAD;
 const FNV_OFFSET_BASIS = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
-const EMPTY_FIXES: readonly Fix[] = [];
+const STREAM_EMIT_SUBSTEPS = Math.max(1, Math.round(STREAM_NEAR_INTERVAL_S / SIM_DT_S));
 
 export type ChimeMode = 'nominal' | 'true' | 'off';
 
@@ -61,6 +69,7 @@ export interface SimDebug {
   setVisibility(m: number): void;
   setFatigue(f: number): void;
   setPitchDeg(deg: number): void;
+  nearestStream(): StreamReading;
   stateHash(): string;
   recorder(): TrackRecorder;
 }
@@ -135,6 +144,13 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
   let visibilityDebugM: number | null = null;
   let mapOpen = false;
   let moving = false;
+  const lakeGrid = buildLakeGrid(world);
+  const streamIndex = buildStreamIndex(world);
+  let exposure = crestExposure(world.hf, { e: posE, n: posN });
+  let nextExposureTS = EXPOSURE_UPDATE_S;
+  let subStepCount = 0;
+  let latestStream: StreamReading = nearestStreamAt(streamIndex, { e: posE, n: posN });
+  const fixes: Fix[] = [];
   const recorder = new TrackRecorder();
   recorder.sample(0, { e: posE, n: posN }, yawRad);
 
@@ -155,15 +171,22 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
 
       let f = clamp(input.moveFwd, -1, 1);
       let s = clamp(input.moveStrafe, -1, 1);
-      const wasd = f !== 0 || s !== 0;
-      if (wasd) {
+      let wasd = f !== 0 || s !== 0;
+      if (mapOpen) {
+        // While reading the map, movement input is ignored and any click-to-move
+        // target is cancelled; yaw and compass input still apply.
+        f = 0;
+        s = 0;
+        wasd = false;
+        walkTarget = null;
+      } else if (wasd) {
         walkTarget = null;
       } else if (input.walkTarget !== null) {
         walkTarget = { e: input.walkTarget.e, n: input.walkTarget.n };
       }
 
       let targetStop = false;
-      if (!wasd && walkTarget !== null) {
+      if (!mapOpen && !wasd && walkTarget !== null) {
         const dE = walkTarget.e - posE;
         const dN = walkTarget.n - posN;
         const distM = Math.sqrt(dE * dE + dN * dN);
@@ -201,7 +224,13 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
             surfaceSpeedFactor(surfaceUnderfoot);
           const distM = speedMps * dt;
           hBefore = heightAt(world.hf, posE, posN);
-          const attempt = attemptMove(world, { e: posE, n: posN }, dir.e * distM, dir.n * distM);
+          const attempt = attemptMove(
+            world,
+            { e: posE, n: posN },
+            dir.e * distM,
+            dir.n * distM,
+            lakeGrid,
+          );
           if (attempt.movedM > 0) {
             posE = attempt.pos.e;
             posN = attempt.pos.n;
@@ -291,7 +320,37 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       });
 
       tS += dt;
+      subStepCount += 1;
       recorder.sample(tS, { e: posE, n: posN }, yawRad);
+
+      while (tS + 1e-9 >= nextExposureTS) {
+        exposure = crestExposure(world.hf, { e: posE, n: posN });
+        nextExposureTS += EXPOSURE_UPDATE_S;
+      }
+
+      latestStream = nearestStreamAt(streamIndex, { e: posE, n: posN });
+      if (
+        subStepCount % STREAM_EMIT_SUBSTEPS === 0 &&
+        latestStream.distM <= STREAM_AUDIBLE_M
+      ) {
+        events.push({
+          type: 'streamNear',
+          distM: latestStream.distM,
+          bearingDeg: latestStream.bearingDeg,
+        });
+      }
+
+      if (isFirst) {
+        if (input.undoFix) {
+          removeLastFix(fixes);
+        }
+        if (input.placeFix !== null) {
+          const fix = addFix(fixes, tS, input.placeFix, { e: posE, n: posN });
+          if (fix !== null) {
+            events.push({ type: 'fix', fix: cloneFix(fix) });
+          }
+        }
+      }
     }
 
     return events;
@@ -312,9 +371,8 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       fatigue: fatigueFromEffort(effortM),
       cold: 0,
       visibilityM,
-      // P3-T02 fills exposure and applies wind shifts.
-      exposure: 0,
-      windFromDeg: world.weather.windFromDeg,
+      exposure,
+      windFromDeg: windFromDegAt(world.weather, tS),
       doublePaces,
       nominalM: doublePaces * BASE_DOUBLE_PACE_M,
       pathM,
@@ -325,7 +383,7 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
         sighting: compass.sighting,
       },
       surfaceUnderfoot: surfaceAt(world, posE, posN),
-      fixes: EMPTY_FIXES,
+      fixes: cloneFixes(fixes),
       ended: null,
     };
   }
@@ -357,6 +415,9 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       visibilityDebugM,
       mapOpen,
       moving,
+      exposure,
+      subStepCount,
+      fixes: cloneFixes(fixes),
       recorder: Array.from(recorder.toInt32()),
       recorderNextS: recorder.nextSampleS,
     };
@@ -376,6 +437,7 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
     moving = false;
     // Teleport resets tilt to 0 and lets it converge to the new view gradient.
     tiltRad = 0;
+    latestStream = nearestStreamAt(streamIndex, { e: posE, n: posN });
   }
 
   return {
@@ -391,6 +453,9 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
     },
     setPitchDeg(deg: number): void {
       pitchRad = clamp(deg * DEG_TO_RAD, -PITCH_LIMIT_RAD, PITCH_LIMIT_RAD);
+    },
+    nearestStream(): StreamReading {
+      return { distM: latestStream.distM, bearingDeg: latestStream.bearingDeg };
     },
     stateHash,
     recorder(): TrackRecorder {

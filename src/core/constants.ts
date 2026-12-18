@@ -229,3 +229,12 @@ export const SURF_SHORE_DIST_M = 6; // m, Fixed (TDD P2.1 step 8)
 
 // --- Phase 3: camera tilt (TDD P3.2, P3-A13) ---
 export const CAMERA_TILT_SIGN = 1; // sign, Tunable (1 = uphill looks up; flip if playtest prefers)
+
+// --- Phase 3: terrain sense: stream index, crest exposure, wind (TDD P3.2) ---
+export const STREAM_INDEX_CELL_M = 8; // m, Fixed (TDD P3.2)
+export const STREAM_INDEX_N = 400; // cells per side, Fixed (3200 m / 8 m)
+export const STREAM_NEAR_INTERVAL_S = 0.1; // s, Fixed (TDD P3.2: 10 Hz)
+export const EXPOSURE_RING_M = 120; // m, Fixed (TDD P3.2)
+export const EXPOSURE_RING_POINTS = 8; // count, Fixed (TDD P3.2)
+export const EXPOSURE_SCALE_M = 25; // m, Fixed (TDD P3.2)
+export const EXPOSURE_UPDATE_S = 0.25; // s, Fixed (TDD P3.2)

@@ -6,6 +6,7 @@ import {
   CELL_M,
   DOWNHILL_SPEED_GAIN,
   DOWNHILL_SPEED_MAX_G,
+  LAKE_BLOCK_DEPTH_M,
   MAX_WALKABLE_GRADIENT,
   SEA_BLOCK_DEPTH_M,
   SLOPE_LOOKAHEAD_M,
@@ -17,6 +18,99 @@ import { clamp } from '../math';
 import { heightAt } from '../hf';
 
 export type BlockReason = 'cliff' | 'sea';
+
+// Lake-id grid at the heightfield cell size (4 m): 0 = no lake, otherwise the
+// 1-based index into world.lakes.
+export interface LakeGrid {
+  readonly n: number;
+  readonly cellM: number;
+  readonly lakeIds: Uint16Array;
+}
+
+const LAKE_GRID_N = WORLD_SIZE_M / CELL_M;
+
+function pointInPolylinePolygon(pts: Float32Array, closed: boolean, e: number, n: number): boolean {
+  const count = Math.floor(pts.length / 2);
+  if (count < 3) {
+    return false;
+  }
+  const edges = closed ? count : count - 1;
+  let inside = false;
+  for (let k = 0; k < edges; k++) {
+    const k2 = (k + 1) % count;
+    const x1 = pts[k * 2];
+    const y1 = pts[k * 2 + 1];
+    const x2 = pts[k2 * 2];
+    const y2 = pts[k2 * 2 + 1];
+    if ((y1 > n) !== (y2 > n)) {
+      const xCross = x1 + ((n - y1) / (y2 - y1)) * (x2 - x1);
+      if (e < xCross) {
+        inside = !inside;
+      }
+    }
+  }
+  return inside;
+}
+
+// Rasterizes each lake outline at 4 m resolution by testing cell centres with
+// the even-odd rule (TDD P2.1 step 9).
+export function buildLakeGrid(world: World): LakeGrid {
+  const n = LAKE_GRID_N;
+  const cellM = CELL_M;
+  const lakeIds = new Uint16Array(n * n);
+  for (let li = 0; li < world.lakes.length; li++) {
+    const lake = world.lakes[li];
+    const pts = lake.outline.pts;
+    const count = Math.floor(pts.length / 2);
+    if (count < 3) {
+      continue;
+    }
+    let minE = Infinity;
+    let maxE = -Infinity;
+    let minN = Infinity;
+    let maxN = -Infinity;
+    for (let k = 0; k < count; k++) {
+      const e = pts[k * 2];
+      const nCoord = pts[k * 2 + 1];
+      if (e < minE) minE = e;
+      if (e > maxE) maxE = e;
+      if (nCoord < minN) minN = nCoord;
+      if (nCoord > maxN) maxN = nCoord;
+    }
+    const i0 = clamp(Math.floor(minE / cellM), 0, n - 1);
+    const i1 = clamp(Math.floor(maxE / cellM), 0, n - 1);
+    const j0 = clamp(Math.floor(minN / cellM), 0, n - 1);
+    const j1 = clamp(Math.floor(maxN / cellM), 0, n - 1);
+    const closed = lake.outline.closed;
+    for (let j = j0; j <= j1; j++) {
+      const centreN = (j + 0.5) * cellM;
+      for (let i = i0; i <= i1; i++) {
+        const centreE = (i + 0.5) * cellM;
+        if (pointInPolylinePolygon(pts, closed, centreE, centreN)) {
+          lakeIds[j * n + i] = li + 1;
+        }
+      }
+    }
+  }
+  return { n, cellM, lakeIds };
+}
+
+function inDeepLake(world: World, lakeGrid: LakeGrid | undefined, q: Vec2): boolean {
+  if (lakeGrid === undefined) {
+    return false;
+  }
+  const i = clamp(Math.floor(q.e / lakeGrid.cellM), 0, lakeGrid.n - 1);
+  const j = clamp(Math.floor(q.n / lakeGrid.cellM), 0, lakeGrid.n - 1);
+  const lakeId = lakeGrid.lakeIds[j * lakeGrid.n + i];
+  if (lakeId === 0) {
+    return false;
+  }
+  const lake = world.lakes[lakeId - 1];
+  if (lake === undefined) {
+    return false;
+  }
+  return lake.surfaceM - heightAt(world.hf, q.e, q.n) > LAKE_BLOCK_DEPTH_M;
+}
 
 export interface LocalIntent {
   f: number;
@@ -122,12 +216,16 @@ function blockReason(
   dN: number,
   dirE: number,
   dirN: number,
+  lakeGrid: LakeGrid | undefined,
 ): BlockReason | null {
   const q = clampToWorld({ e: pos.e + dE, n: pos.n + dN });
   if (q.e === pos.e && q.n === pos.n) {
     return null; // clamped at the world bounds, nothing to move
   }
   if (heightAt(world.hf, q.e, q.n) < -SEA_BLOCK_DEPTH_M) {
+    return 'sea';
+  }
+  if (inDeepLake(world, lakeGrid, q)) {
     return 'sea';
   }
   const g = directionalGradient(world.hf, pos.e, pos.n, dirE, dirN);
@@ -144,7 +242,13 @@ function blockReason(
 const COMPONENT_EPS_M = 1e-12;
 
 // Attempts a move; on a block tries the E-only then N-only component to slide.
-export function attemptMove(world: World, pos: Vec2, dE: number, dN: number): MoveAttempt {
+export function attemptMove(
+  world: World,
+  pos: Vec2,
+  dE: number,
+  dN: number,
+  lakeGrid?: LakeGrid,
+): MoveAttempt {
   const fullLen = Math.sqrt(dE * dE + dN * dN);
   if (fullLen <= COMPONENT_EPS_M) {
     return { pos: { e: pos.e, n: pos.n }, movedM: 0, blocked: null };
@@ -152,7 +256,7 @@ export function attemptMove(world: World, pos: Vec2, dE: number, dN: number): Mo
 
   const ux = dE / fullLen;
   const uy = dN / fullLen;
-  const fullBlock = blockReason(world, pos, dE, dN, ux, uy);
+  const fullBlock = blockReason(world, pos, dE, dN, ux, uy, lakeGrid);
   if (fullBlock === null) {
     const q = clampToWorld({ e: pos.e + dE, n: pos.n + dN });
     return { pos: q, movedM: distM(pos, q), blocked: null };
@@ -160,14 +264,14 @@ export function attemptMove(world: World, pos: Vec2, dE: number, dN: number): Mo
 
   if (Math.abs(dE) > COMPONENT_EPS_M) {
     const eDir: number = dE > 0 ? 1 : -1;
-    if (blockReason(world, pos, dE, 0, eDir, 0) === null) {
+    if (blockReason(world, pos, dE, 0, eDir, 0, lakeGrid) === null) {
       const q = clampToWorld({ e: pos.e + dE, n: pos.n });
       return { pos: q, movedM: distM(pos, q), blocked: null };
     }
   }
   if (Math.abs(dN) > COMPONENT_EPS_M) {
     const nDir: number = dN > 0 ? 1 : -1;
-    if (blockReason(world, pos, 0, dN, 0, nDir) === null) {
+    if (blockReason(world, pos, 0, dN, 0, nDir, lakeGrid) === null) {
       const q = clampToWorld({ e: pos.e, n: pos.n + dN });
       return { pos: q, movedM: distM(pos, q), blocked: null };
     }
