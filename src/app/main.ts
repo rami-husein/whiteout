@@ -23,6 +23,10 @@ import { createTerrainScene, type TerrainScene } from '../render/scene';
 import { isDebugEnabled } from '../platform/debug';
 import { InputController, type InputTuning } from '../platform/input';
 import { createCompassHud, type CompassHud } from '../ui/hud/compass';
+import { createPaceBeads, type PaceBeads } from '../ui/hud/beads';
+import { createDirector, type Director } from '../audio/director';
+import { createAudioEngine, type AudioEngine } from '../audio/engine';
+import { ACTIVATION_CHECK_MS } from '../audio/recipes';
 import {
   copySimView,
   createDebugApi,
@@ -63,6 +67,14 @@ const ZERO_INPUT: SimInput = {
 
 type RunSim = ReturnType<typeof createSim>;
 
+interface AudioRuntime {
+  ctx: AudioContext;
+  engine: AudioEngine;
+  director: Director;
+  checkTimer: number;
+  closed: boolean;
+}
+
 interface ActiveRun {
   world: World;
   sim: RunSim;
@@ -71,6 +83,8 @@ interface ActiveRun {
   input: InputController;
   rig: CameraRig;
   hud: CompassHud;
+  beads: PaceBeads;
+  audio: AudioRuntime | null;
   prevView: SimView;
   curView: SimView;
   lastEvents: SimEvent[];
@@ -186,12 +200,126 @@ const urlParams = new URLSearchParams(location.search);
 const urlSeed = sanitizeSeed(urlParams.get('seed'));
 // Daily seeds arrive in Phase 7; 'alpha' is the Phase 1 stand-in.
 let pendingSeed = urlSeed !== '' ? urlSeed : 'alpha';
+const beadsForced = urlParams.get('beads') === '1';
 
 let active: ActiveRun | null = null;
 let lastEvents: SimEvent[] = [];
 let holdOverride: Partial<SimInput> | null = null;
 let pendingWalkTarget: Vec2 | null = null;
 let startSeq = 0;
+
+// Audio lifecycle (TDD P3.3): no AudioContext exists until the Start click
+// handler creates it. The toast and pace beads are the fallback when audio
+// cannot run (P3-A9).
+type AudioContextCtor = new () => AudioContext;
+let pendingAudio: AudioRuntime | null = null;
+let audioBlocked = false;
+let audioToast: HTMLDivElement | null = null;
+
+function resetAudioUi(): void {
+  audioBlocked = false;
+  if (audioToast !== null) {
+    audioToast.remove();
+    audioToast = null;
+  }
+}
+
+function showAudioBlocked(): void {
+  audioBlocked = true;
+  if (audioToast === null) {
+    const toast = document.createElement('div');
+    toast.id = 'audio-toast';
+    toast.className = 'audio-toast';
+    toast.setAttribute('role', 'status');
+    toast.textContent = 'Sound is off — your browser blocked audio. Pace beads are on.';
+    toast.style.position = 'fixed';
+    toast.style.top = '24px';
+    toast.style.left = '50%';
+    toast.style.transform = 'translateX(-50%)';
+    toast.style.padding = '0.5rem 1rem';
+    toast.style.background = 'hsl(210 12% 10% / 0.92)';
+    toast.style.color = 'hsl(210 8% 94%)';
+    toast.style.borderRadius = '4px';
+    toast.style.font = '0.95rem/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    toast.style.zIndex = '30';
+    toast.style.pointerEvents = 'none';
+    toast.style.whiteSpace = 'nowrap';
+    document.body.append(toast);
+    audioToast = toast;
+  }
+  audioToast.hidden = false;
+  if (active !== null) {
+    active.beads.setEnabled(true);
+  }
+}
+
+function getAudioContextCtor(): AudioContextCtor | null {
+  const w = window as unknown as {
+    AudioContext?: AudioContextCtor;
+    webkitAudioContext?: AudioContextCtor;
+  };
+  return w.AudioContext ?? w.webkitAudioContext ?? null;
+}
+
+function createAudioRuntime(): AudioRuntime | null {
+  audioBlocked = false;
+  const Ctor = getAudioContextCtor();
+  if (Ctor === null) {
+    showAudioBlocked();
+    return null;
+  }
+  let ctx: AudioContext;
+  try {
+    ctx = new Ctor();
+  } catch {
+    showAudioBlocked();
+    return null;
+  }
+  try {
+    void ctx.resume().catch(() => undefined);
+  } catch {
+    // ignore: resume rejection is handled by the state check
+  }
+  const engine = createAudioEngine(ctx);
+  const director = createDirector(engine);
+  const runtime: AudioRuntime = {
+    ctx,
+    engine,
+    director,
+    checkTimer: 0,
+    closed: false,
+  };
+  runtime.checkTimer = window.setTimeout(() => {
+    if (runtime.closed) return;
+    if (ctx.state !== 'running') {
+      showAudioBlocked();
+    }
+  }, ACTIVATION_CHECK_MS);
+  return runtime;
+}
+
+function disposeAudio(runtime: AudioRuntime | null): void {
+  if (runtime === null || runtime.closed) return;
+  runtime.closed = true;
+  window.clearTimeout(runtime.checkTimer);
+  try {
+    runtime.director.dispose();
+  } catch {
+    // ignore teardown errors
+  }
+  try {
+    runtime.engine.dispose();
+  } catch {
+    // ignore teardown errors
+  }
+  if (runtime.ctx.state !== 'closed') {
+    try {
+      void runtime.ctx.close().catch(() => undefined);
+    } catch {
+      // ignore close errors
+    }
+  }
+}
 
 interface TestBoxEntry {
   mesh: THREE.Mesh;
@@ -225,6 +353,21 @@ function stepRun(run: ActiveRun): void {
   run.lastEvents = run.sim.step(inputForStep);
   lastEvents = run.lastEvents;
   run.curView = copySimView(run.sim.view());
+  handleStepAudio(run);
+}
+
+function handleStepAudio(run: ActiveRun): void {
+  // SimEvent carries no time field: the step that produced the batch has sim
+  // time = view.tS after that step, and it is also simNow at this instant.
+  const stepSimT = run.curView.tS;
+  if (run.audio !== null) {
+    run.audio.director.handleEvents(run.lastEvents, stepSimT, stepSimT);
+  }
+  for (const event of run.lastEvents) {
+    if (event.type === 'chime') {
+      run.beads.onChime(event.index);
+    }
+  }
 }
 
 function renderFrame(run: ActiveRun, alpha: number, frameDtS: number): void {
@@ -239,6 +382,9 @@ function renderFrame(run: ActiveRun, alpha: number, frameDtS: number): void {
     dtS: frameDtS,
   });
   run.hud.update(view.compass);
+  if (run.audio !== null) {
+    run.audio.director.update(view, view.tS);
+  }
   run.renderer.render(run.terrain.scene, run.terrain.camera);
   run.framesRendered++;
 }
@@ -260,6 +406,9 @@ function teardownRun(): void {
   run.loop.stop();
   run.input.detach();
   run.hud.destroy();
+  run.beads.destroy();
+  disposeAudio(run.audio);
+  resetAudioUi();
   hudRoot.hidden = true;
   clearTestBoxes();
   window.removeEventListener('resize', run.onResize);
@@ -287,6 +436,9 @@ function pauseRun(): void {
   pauseOverlay.hidden = false;
   if (active !== null) {
     active.loop.paused = true;
+    if (active.audio !== null) {
+      void active.audio.ctx.suspend().catch(() => undefined);
+    }
     if (document.pointerLockElement === canvas && typeof document.exitPointerLock === 'function') {
       try {
         document.exitPointerLock();
@@ -304,6 +456,9 @@ function resumeRun(): void {
   if (active !== null) {
     active.loop.paused = false;
     active.input.requestLock();
+    if (active.audio !== null) {
+      void active.audio.ctx.resume().catch(() => undefined);
+    }
   }
 }
 
@@ -320,6 +475,9 @@ function quitToTitle(): void {
 
 async function startRun(): Promise<void> {
   const seq = ++startSeq;
+  const pending = pendingAudio;
+  pendingAudio = null;
+  let audio = pending;
   if (active !== null) {
     teardownRun();
   }
@@ -333,10 +491,14 @@ async function startRun(): Promise<void> {
     webgl2Ok = checkWebGL2();
   }
   if (!webgl2Ok) {
+    disposeAudio(audio);
+    resetAudioUi();
     showMissingWebGL2();
     return;
   }
   if (states.state !== 'title') {
+    disposeAudio(audio);
+    resetAudioUi();
     return;
   }
 
@@ -352,13 +514,21 @@ async function startRun(): Promise<void> {
   try {
     world = await loadWorld(seedKey);
   } catch {
-    if (seq !== startSeq) return;
+    if (seq !== startSeq) {
+      disposeAudio(audio);
+      return;
+    }
+    disposeAudio(audio);
+    resetAudioUi();
     generating.hidden = true;
     subtitle.textContent = 'Could not generate the island. Check the seed and reload.';
     startButton.hidden = false;
     return;
   }
-  if (seq !== startSeq) return;
+  if (seq !== startSeq) {
+    disposeAudio(audio);
+    return;
+  }
 
   let renderer: THREE.WebGLRenderer;
   try {
@@ -368,6 +538,8 @@ async function startRun(): Promise<void> {
       preserveDrawingBuffer: isDebugEnabled(),
     });
   } catch {
+    disposeAudio(audio);
+    resetAudioUi();
     if (seq === startSeq) showMissingWebGL2();
     return;
   }
@@ -394,6 +566,12 @@ async function startRun(): Promise<void> {
   };
   const rig = new CameraRig(terrain.camera);
   const hud = createCompassHud(hudRoot);
+  if (audio === null) {
+    audio = createAudioRuntime();
+  }
+  const beads = createPaceBeads(hudRoot);
+  beads.setEnabled(beadsForced || audioBlocked);
+  const runAudio = audio;
 
   let runRef: ActiveRun | null = null;
   const onResize = (): void => {
@@ -419,6 +597,8 @@ async function startRun(): Promise<void> {
     input,
     rig,
     hud,
+    beads,
+    audio: runAudio,
     prevView: initialView,
     curView: copySimView(sim.view()),
     lastEvents: [],
@@ -466,6 +646,7 @@ function debugAdvance(seconds: number): void {
     run.lastEvents = run.sim.step(stepInput);
     lastEvents = run.lastEvents;
     run.curView = copySimView(run.sim.view());
+    handleStepAudio(run);
   }
   const view = copySimView(run.sim.view());
   run.prevView = view;
@@ -561,7 +742,9 @@ function debugTerrainLumaUnfogged(): LumaStats {
 }
 
 startButton.addEventListener('click', () => {
-  // P3-T04: unlock/start the Web Audio engine on this user gesture.
+  // P3-T04: create and resume the AudioContext inside this user gesture.
+  if (pendingAudio !== null) disposeAudio(pendingAudio);
+  pendingAudio = createAudioRuntime();
   void startRun();
 });
 resumeButton.addEventListener('click', resumeRun);

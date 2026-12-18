@@ -8,6 +8,14 @@ import type { WorldHashes } from '../core/worldgen/hash';
 import { worldHashes } from '../core/worldgen/hash';
 import type { ChunkManager } from '../render/terrain/chunkManager';
 import type { WebGLRenderer } from 'three';
+import {
+  liveNodesAfterWalk,
+  renderFootsteps,
+  renderMix,
+  type LiveNodesOptions,
+  type RenderFootstepsOptions,
+  type RenderMixOptions,
+} from '../audio/offline';
 import { loadWorld } from './worldClient';
 
 export interface WorldSummary {
@@ -32,9 +40,16 @@ export interface RendererInfo {
   visibleChunks: number;
 }
 
+export interface AudioTestApi {
+  renderFootsteps(opts: RenderFootstepsOptions): Promise<number[]>;
+  renderMix(opts?: RenderMixOptions): Promise<number[]>;
+  liveNodesAfterWalk(opts?: LiveNodesOptions): number;
+}
+
 export interface WhiteoutDebugApi {
   worldHashes(seed: string): Promise<WorldHashes>;
   lastWorldSource?: 'worker' | 'main';
+  audioTest: AudioTestApi;
   getView(): SimView | null;
   getWorldSummary(): WorldSummary | null;
   teleport(e: number, n: number, yawDeg: number): void;
@@ -212,6 +227,11 @@ export function countDarkPixelsOfBox(
 export function createDebugApi(host: DebugHost): WhiteoutDebugApi {
   const api: WhiteoutDebugApi = {
     worldHashes: async (seed: string) => worldHashes(await loadWorld(seed)),
+    audioTest: {
+      renderFootsteps: (opts) => renderFootsteps(opts),
+      renderMix: (opts) => renderMix(opts),
+      liveNodesAfterWalk: (opts) => liveNodesAfterWalk(opts),
+    },
     getView: () => {
       const sim = host.getSim();
       return sim === null ? null : copySimView(sim.view());

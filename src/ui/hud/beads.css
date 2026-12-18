@@ -1,0 +1,28 @@
+/* Visual pace beads (TDD P3.3). Greys only; lit = filled, unlit = hollow. */
+
+.pace-beads {
+  position: fixed;
+  left: 24px;
+  bottom: 4px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 20;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pace-bead {
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid hsl(210 8% 62% / 0.9);
+  background: transparent;
+}
+
+.pace-bead--lit {
+  border-color: hsl(210 8% 94%);
+  background: hsl(210 8% 94%);
+}
