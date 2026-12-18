@@ -7,6 +7,7 @@ import { FOV_DEG, SUN_ELEVATION_DEG } from '../core/constants';
 import { FOG_COLOR, GRASS } from './palette';
 import { FogController } from './fog';
 import { ChunkManager, drawRadiusM } from './terrain/chunkManager';
+import { patchFlatNormalShaderChunk } from './terrain/flatNormalPatch';
 
 export interface TerrainScene {
   scene: THREE.Scene;
@@ -35,7 +36,8 @@ export function createTerrainScene(
   const scene = new THREE.Scene();
   const visibilityM = world.weather.visibilityM;
 
-  // Patch the fog shader before any material compiles.
+  // Patch the shaders before any material compiles.
+  patchFlatNormalShaderChunk();
   const fog = new FogController(scene, { skipPatch: opts.skipFogPatch ?? false });
   fog.setVisibility(visibilityM);
 

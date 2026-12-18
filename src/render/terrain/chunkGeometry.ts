@@ -103,8 +103,9 @@ function toByte(x: number): number {
 /**
  * Build one chunk's BufferGeometry. Positions are world-space three coordinates
  * (x = E, y = height m, z = -N). Vertex colours are Uint8 normalized.
- * No normal attribute: MeshLambertMaterial with flatShading derives face normals
- * from screen-space derivatives (three r187 normal_fragment_begin).
+ * Vertex normals are provided so the vertex shader never reads an undefined
+ * `normal` attribute; flatShading still derives face normals from screen-space
+ * derivatives (guarded in flatNormalPatch.ts).
  */
 export function buildChunkGeometry(
   world: World,
@@ -169,6 +170,7 @@ export function buildChunkGeometry(
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
   // Shared per-level index buffer (never recreated per chunk).
   geometry.setIndex(indexAttr);
+  geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
 }

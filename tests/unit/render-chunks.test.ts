@@ -17,6 +17,11 @@ import { createTerrainScene, updateCameraFar } from '../../src/render/scene';
 import { chunkTriangleCount, type ChunkLod } from '../../src/render/terrain/chunkGeometry';
 import { buildChunkGeometry } from '../../src/render/terrain/chunkGeometry';
 import { ChunkManager, drawRadiusM } from '../../src/render/terrain/chunkManager';
+import {
+  FLAT_NORMAL_ORIGINAL,
+  FLAT_NORMAL_PATCHED,
+  patchFlatNormalShaderChunk,
+} from '../../src/render/terrain/flatNormalPatch';
 import { synthWorld } from './synthWorld';
 
 const flatWorld = synthWorld(() => 50);
@@ -60,7 +65,13 @@ describe('P1-T07 terrain chunks', () => {
     expect(LOD0_VERTS).toBe(33 * 33 + 128);
     expect(g.index?.count).toBe(chunkTriangleCount(0) * 3);
     expect(chunkTriangleCount(0)).toBe(2304);
-    expect(g.getAttribute('normal')).toBeUndefined();
+    const normal = g.getAttribute('normal') as THREE.BufferAttribute;
+    expect(normal).toBeDefined();
+    expect(normal.count).toBe(LOD0_VERTS);
+    expect(normal.itemSize).toBe(3);
+    for (let k = 0; k < normal.count * 3; k++) {
+      expect(Number.isFinite((normal.array as Float32Array)[k])).toBe(true);
+    }
 
     // Chunk (2,3) starts at grid (64, 96): E = 256, N = 384.
     expect(pos.getX(0)).toBe(256);
@@ -240,6 +251,19 @@ describe('P1-T07 terrain chunks', () => {
     expect(results[300].visible).toBe(37);
     expect(results[300].triangles).toBe(9 * 2304 + 28 * 640);
     expect(results[300].triangles).toBeLessThanOrEqual(250_000);
+  });
+
+  it('patchFlatNormalShaderChunk guards zero-length derivative normals idempotently', () => {
+    const chunk = { normal_fragment_begin: `before\n${FLAT_NORMAL_ORIGINAL}\nafter` };
+    patchFlatNormalShaderChunk(chunk);
+    expect(chunk.normal_fragment_begin).toContain(FLAT_NORMAL_PATCHED);
+    expect(chunk.normal_fragment_begin).not.toContain(FLAT_NORMAL_ORIGINAL);
+    const once = chunk.normal_fragment_begin;
+    patchFlatNormalShaderChunk(chunk);
+    expect(chunk.normal_fragment_begin).toBe(once);
+    expect(() => patchFlatNormalShaderChunk({ normal_fragment_begin: 'changed' })).toThrow(
+      /normal_fragment_begin changed/,
+    );
   });
 
   it('createTerrainScene wires camera, fog, terrain material and lights', () => {

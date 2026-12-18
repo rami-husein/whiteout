@@ -50,6 +50,13 @@ export interface WhiteoutDebugApi {
   screenshot(): string;
   rendererInfo(): RendererInfo;
   lumaStats(x0: number, y0: number, x1: number, y1: number): LumaStats;
+  countDarkPixels(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    threshold: number,
+  ): number;
   terrainLumaUnfogged(): LumaStats;
   addTestBox(e: number, n: number, u: number, sizeM: number, hsl: [number, number, number]): string;
   clearTestBoxes(): void;
@@ -156,6 +163,52 @@ export function lumaStatsOfBox(
   return { mean, std: Math.sqrt(variance) };
 }
 
+export function countDarkPixelsOfBox(
+  canvas: HTMLCanvasElement,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  threshold: number,
+): number {
+  const w = canvas.width;
+  const h = canvas.height;
+  if (w <= 0 || h <= 0) return 0;
+  const rect = canvas.getBoundingClientRect();
+  const cssW = rect.width > 0 ? rect.width : w;
+  const cssH = rect.height > 0 ? rect.height : h;
+  const scaleX = w / cssW;
+  const scaleY = h / cssH;
+
+  const loX = Math.max(0, Math.min(x0, x1));
+  const hiX = Math.min(cssW, Math.max(x0, x1));
+  const loY = Math.max(0, Math.min(y0, y1));
+  const hiY = Math.min(cssH, Math.max(y0, y1));
+  const px0 = Math.max(0, Math.min(w, Math.floor(loX * scaleX)));
+  const px1 = Math.max(0, Math.min(w, Math.ceil(hiX * scaleX)));
+  const py0 = Math.max(0, Math.min(h, Math.floor(loY * scaleY)));
+  const py1 = Math.max(0, Math.min(h, Math.ceil(hiY * scaleY)));
+  if (px1 <= px0 || py1 <= py0) return 0;
+
+  const copy = document.createElement('canvas');
+  copy.width = w;
+  copy.height = h;
+  const ctx = copy.getContext('2d', { willReadFrequently: true });
+  if (ctx === null) return 0;
+  ctx.drawImage(canvas, 0, 0);
+  const data = ctx.getImageData(px0, py0, px1 - px0, py1 - py0).data;
+
+  let dark = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i] / 255;
+    const g = data[i + 1] / 255;
+    const b = data[i + 2] / 255;
+    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (luma < threshold) dark++;
+  }
+  return dark;
+}
+
 export function createDebugApi(host: DebugHost): WhiteoutDebugApi {
   const api: WhiteoutDebugApi = {
     worldHashes: async (seed: string) => worldHashes(await loadWorld(seed)),
@@ -220,6 +273,8 @@ export function createDebugApi(host: DebugHost): WhiteoutDebugApi {
     },
     lumaStats: (x0: number, y0: number, x1: number, y1: number) =>
       lumaStatsOfBox(host.getCanvas(), x0, y0, x1, y1),
+    countDarkPixels: (x0, y0, x1, y1, threshold) =>
+      countDarkPixelsOfBox(host.getCanvas(), x0, y0, x1, y1, threshold),
     terrainLumaUnfogged: () => host.terrainLumaUnfogged(),
     addTestBox: (e, n, u, sizeM, hsl) => host.addTestBox(e, n, u, sizeM, hsl),
     clearTestBoxes: () => {
