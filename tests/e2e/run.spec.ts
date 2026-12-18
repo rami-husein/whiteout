@@ -118,6 +118,26 @@ test('A11: W on synthetic:flat for 10 s moves 14 m, pause freezes time, no error
   expect(crossOriginRequests).toEqual([]);
 });
 
+test('P1-T12: compass HUD visible in run, C toggles sighting and readout', async ({ page }) => {
+  await page.goto('/?debug=1&seed=synthetic:flat');
+  await expect(page.getByRole('heading', { name: 'WHITEOUT' })).toBeVisible();
+  await expect(page.locator('#hud')).toBeHidden();
+
+  await page.click('#start');
+  await waitForView(page, 60_000);
+
+  await expect(page.locator('#hud')).toBeVisible();
+  await expect(page.locator('#compass')).toBeVisible();
+  await expect(page.locator('#compass')).not.toHaveClass(/compass--sighting/);
+
+  await page.keyboard.down('c');
+  await expect(page.locator('#compass')).toHaveClass(/compass--sighting/);
+  await expect(page.locator('.compass__readout')).toHaveText(/^\d{3}$/);
+
+  await page.keyboard.up('c');
+  await expect(page.locator('#compass')).not.toHaveClass(/compass--sighting/);
+});
+
 test('A11: alpha seed renders a non-uniform frame with no errors', async ({ page, baseURL }) => {
   const { consoleErrors, crossOriginRequests } = collectErrors(page, baseURL);
 

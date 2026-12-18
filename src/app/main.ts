@@ -20,6 +20,7 @@ import { CameraRig } from '../render/camera';
 import { createTerrainScene, type TerrainScene } from '../render/scene';
 import { isDebugEnabled } from '../platform/debug';
 import { InputController, type InputTuning } from '../platform/input';
+import { createCompassHud, type CompassHud } from '../ui/hud/compass';
 import { copySimView, createDebugApi, type DebugHost } from './debugApi';
 import { Loop } from './loop';
 import { StateMachine } from './states';
@@ -61,6 +62,7 @@ interface ActiveRun {
   terrain: TerrainScene;
   input: InputController;
   rig: CameraRig;
+  hud: CompassHud;
   prevView: SimView;
   curView: SimView;
   lastEvents: SimEvent[];
@@ -98,6 +100,12 @@ const appEl = document.getElementById('app');
 if (appEl === null) {
   throw new Error('Missing #app element');
 }
+const hudEl = document.getElementById('hud');
+if (hudEl === null) {
+  throw new Error('Missing #hud element');
+}
+const hudRoot: HTMLElement = hudEl;
+hudRoot.hidden = true;
 
 const canvas = document.createElement('canvas');
 canvas.id = 'view';
@@ -197,6 +205,7 @@ function renderFrame(run: ActiveRun, alpha: number, frameDtS: number): void {
     fovDeg: FOV_DEG,
     dtS: frameDtS,
   });
+  run.hud.update(view.compass);
   run.renderer.render(run.terrain.scene, run.terrain.camera);
   run.framesRendered++;
 }
@@ -216,6 +225,8 @@ function teardownRun(): void {
   active = null;
   run.loop.stop();
   run.input.detach();
+  run.hud.destroy();
+  hudRoot.hidden = true;
   window.removeEventListener('resize', run.onResize);
 
   const geometries = new Set<THREE.BufferGeometry>();
@@ -335,6 +346,7 @@ async function startRun(): Promise<void> {
   const input = new InputController(canvas, INPUT_TUNING);
   input.onPause = pauseRun;
   const rig = new CameraRig(terrain.camera);
+  const hud = createCompassHud(hudRoot);
 
   let runRef: ActiveRun | null = null;
   const onResize = (): void => {
@@ -359,6 +371,7 @@ async function startRun(): Promise<void> {
     terrain,
     input,
     rig,
+    hud,
     prevView: initialView,
     curView: copySimView(sim.view()),
     lastEvents: [],
@@ -375,6 +388,7 @@ async function startRun(): Promise<void> {
   states.transition('run');
   title.hidden = true;
   generating.hidden = true;
+  hudRoot.hidden = false;
   renderFrame(run, 0, 0);
   run.loop.start();
 }
