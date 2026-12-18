@@ -3,6 +3,8 @@ import type { World } from '../../src/contracts/world';
 import {
   CELL_M,
   GRID_N,
+  HF_OFFSET_M,
+  HF_UNIT_M,
   NAMED_RIDGE_COUNT,
   NAMED_STREAM_COUNT,
   NAMED_SUMMIT_COUNT,
@@ -10,6 +12,7 @@ import {
   SUMMIT_PROMINENCE_M,
   SUMMIT_RADIUS_M,
 } from '../../src/core/constants';
+import { MaxHeap } from '../../src/core/worldgen/heap';
 import { computeProminence } from '../../src/core/worldgen/prominence';
 import { generateWorld } from '../../src/core/worldgen/index';
 import { validateWorld } from '../../src/core/worldgen/validate';
@@ -110,7 +113,13 @@ describe('named features (TDD P2.2, P2-T04)', () => {
       expect(s.radiusM).toBe(0);
     }
     const ridges = w.features.filter((f) => f.kind === 'ridge');
+    expect(ridges.length).toBeGreaterThan(0);
     expect(ridges.length).toBeLessThanOrEqual(NAMED_RIDGE_COUNT);
+    const summitCells = new Set(
+      w.features
+        .filter((f) => f.kind === 'summit')
+        .map((f) => `${f.pos.e},${f.pos.n}`),
+    );
     for (const r of ridges) {
       expect(r.geom).toBeDefined();
       expect(r.geom?.closed).toBe(false);
@@ -120,14 +129,58 @@ describe('named features (TDD P2.2, P2-T04)', () => {
       expect(pts.length).toBeGreaterThanOrEqual(4);
       expect(polylineLengthM(pts)).toBeGreaterThanOrEqual(RIDGE_MIN_LENGTH_M);
       let isVertex = false;
+      let pathMin = Infinity;
       for (let k = 0; k + 1 < pts.length; k += 2) {
-        if (pts[k] === r.pos.e && pts[k + 1] === r.pos.n) {
+        const e = pts[k] as number;
+        const n = pts[k + 1] as number;
+        if (e === r.pos.e && n === r.pos.n) {
           isVertex = true;
-          break;
+        }
+        const ci = Math.round(e / CELL_M);
+        const cj = Math.round(n / CELL_M);
+        const hM = (w.hf.data[cj * GRID_N + ci] as number) * HF_UNIT_M - HF_OFFSET_M;
+        if (hM < pathMin) {
+          pathMin = hM;
+        }
+        if (k + 3 < pts.length) {
+          const ni = Math.round((pts[k + 2] as number) / CELL_M);
+          const nj = Math.round((pts[k + 3] as number) / CELL_M);
+          expect(Math.max(Math.abs(ni - ci), Math.abs(nj - cj)), `ridge ${r.id} 8-connected`).toBe(1);
         }
       }
       expect(isVertex, `ridge ${r.id} pos is a path vertex`).toBe(true);
+      // The col (first vertex) is the path's minimum by construction: the
+      // maximin path has minimum equal to the col height.
+      const firstH =
+        (w.hf.data[
+          Math.round((pts[1] as number) / CELL_M) * GRID_N + Math.round((pts[0] as number) / CELL_M)
+        ] as number) * HF_UNIT_M - HF_OFFSET_M;
+      expect(pathMin).toBeCloseTo(firstH, 6);
+      const last = `${pts[pts.length - 2] as number},${pts[pts.length - 1] as number}`;
+      expect(summitCells.has(last), `ridge ${r.id} ends at a named summit`).toBe(true);
     }
+  });
+
+  it('MaxHeap orders by key descending, steps ascending, cell ascending', () => {
+    const heap = new MaxHeap(4);
+    heap.push(5, 2, 10);
+    heap.push(5, 1, 9);
+    heap.push(7, 3, 3);
+    heap.push(5, 1, 2);
+    const out: Array<[number, number, number]> = [];
+    for (;;) {
+      const e = heap.pop();
+      if (e === null) {
+        break;
+      }
+      out.push([e.key, e.steps, e.cell]);
+    }
+    expect(out).toEqual([
+      [7, 3, 3],
+      [5, 1, 2],
+      [5, 1, 9],
+      [5, 2, 10],
+    ]);
   });
 
   it('names up to 6 streams with midpoint positions and polyline geometry', () => {

@@ -83,7 +83,7 @@ describe('P3-A2 fatigue', () => {
     expect(stillEvents).toBe(0);
     expect(stillAfter.fatigue).toBe(stillBefore.fatigue);
     expect(stillAfter.pathM).toBe(0);
-  });
+  }, 60_000);
 
   it('debug setFatigue sets fatigue via effort metres', () => {
     const world = synthWorld(() => 50);

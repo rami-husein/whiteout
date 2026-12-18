@@ -3,9 +3,11 @@
 //
 // Creates summits, saddles, ridges, streams and tarns from the carved
 // heightfield and hydrology outputs. Names are left empty for the names stage.
-// Ridges are a greedy ascent (strictly highest 8-neighbour, ties by lowest cell
-// index) from each key col; a ridge is dropped when the ascent fails to reach
-// its summit or when the path is shorter than RIDGE_MIN_LENGTH_M (150 m).
+// Ridges are maximin ("widest") 8-connected paths from each key col to its
+// summit, maximising the minimum height along the path (ties: shorter path,
+// then lower cell indices; ADR 0011), searched inside a bounding box around
+// col and summit expanded by RIDGE_SEARCH_MARGIN_M. A ridge is dropped when
+// its path is shorter than RIDGE_MIN_LENGTH_M (150 m).
 
 import type { Feature, Polyline, Vec2 } from '../../contracts/world';
 import {
@@ -14,14 +16,15 @@ import {
   NAMED_RIDGE_COUNT,
   NAMED_STREAM_COUNT,
   NAMED_SUMMIT_COUNT,
-  RIDGE_MAX_STEPS,
   RIDGE_MIN_LENGTH_M,
+  RIDGE_SEARCH_MARGIN_M,
   SUMMIT_PROMINENCE_M,
   SUMMIT_RADIUS_M,
 } from '../constants';
 import type { Rng } from '../rng';
 import type { WorldDraft, WorldOptions } from './draft';
 import { D8_DI, D8_DJ } from './flood';
+import { MaxHeap } from './heap';
 import { computeProminence, type ProminencePeak } from './prominence';
 
 interface NamedPeak extends ProminencePeak {
@@ -73,47 +76,114 @@ function polylineMidpoint(pts: Float32Array): Vec2 {
   return { e: pts[pts.length - 2] as number, n: pts[pts.length - 1] as number };
 }
 
-/** Greedy ascent from colCell to summitCell; returns cell path or null. */
-function traceRidge(data: Uint16Array, n: number, colCell: number, summitCell: number): number[] | null {
+/**
+ * Maximin ("widest") 8-connected path from colCell to summitCell inside a
+ * bounding box expanded by RIDGE_SEARCH_MARGIN_M. Maximises the minimum height
+ * along the path; ties prefer fewer steps, then lower cell indices. Dijkstra on
+ * a max-heap keyed by (bottleneck height units desc, steps asc, cell index asc).
+ */
+export function traceRidge(data: Uint16Array, n: number, colCell: number, summitCell: number): number[] | null {
   if (colCell < 0 || summitCell < 0 || colCell === summitCell) {
     return null;
   }
-  const path: number[] = [colCell];
-  let cur = colCell;
-  for (let step = 0; step < RIDGE_MAX_STEPS; step++) {
-    if (cur === summitCell) {
+  const colI = colCell % n;
+  const colJ = (colCell - colI) / n;
+  const sumI = summitCell % n;
+  const sumJ = (summitCell - sumI) / n;
+  const margin = Math.ceil(RIDGE_SEARCH_MARGIN_M / CELL_M);
+  const iLo = Math.max(0, Math.min(colI, sumI) - margin);
+  const iHi = Math.min(n - 1, Math.max(colI, sumI) + margin);
+  const jLo = Math.max(0, Math.min(colJ, sumJ) - margin);
+  const jHi = Math.min(n - 1, Math.max(colJ, sumJ) + margin);
+  const w = iHi - iLo + 1;
+  const h = jHi - jLo + 1;
+  const size = w * h;
+  const bestB = new Int32Array(size).fill(-1);
+  const bestSteps = new Int32Array(size).fill(0);
+  const parent = new Int32Array(size).fill(-1);
+  const settled = new Uint8Array(size);
+
+  const startLocal = (colJ - jLo) * w + (colI - iLo);
+  const goalLocal = (sumJ - jLo) * w + (sumI - iLo);
+  const startB = data[colCell] as number;
+  bestB[startLocal] = startB;
+  const heap = new MaxHeap(size);
+  heap.push(startB, 0, startLocal);
+
+  while (heap.size > 0) {
+    const entry = heap.pop();
+    if (entry === null) {
+      break;
+    }
+    const local = entry.cell;
+    if (settled[local] === 1) {
+      continue;
+    }
+    if (entry.key !== (bestB[local] as number) || entry.steps !== (bestSteps[local] as number)) {
+      continue;
+    }
+    settled[local] = 1;
+    if (local === goalLocal) {
+      const rev: number[] = [];
+      let cur: number = local;
+      while (cur >= 0) {
+        const li = cur % w;
+        const lj = (cur - li) / w;
+        const gi = iLo + li;
+        const gj = jLo + lj;
+        rev.push(gj * n + gi);
+        cur = parent[cur] as number;
+      }
+      const path: number[] = [];
+      for (let k = rev.length - 1; k >= 0; k--) {
+        path.push(rev[k] as number);
+      }
       return path;
     }
-    const i = cur % n;
-    const j = (cur - i) / n;
-    const curH = data[cur] as number;
-    let bestCell = -1;
-    let bestH = curH;
+    const li = local % w;
+    const lj = (local - li) / w;
+    const gi = iLo + li;
+    const gj = jLo + lj;
+    const curB = entry.key;
+    const curSteps = entry.steps;
     for (let k = 0; k < 8; k++) {
-      const ni = i + (D8_DI[k] as number);
-      const nj = j + (D8_DJ[k] as number);
-      if (ni < 0 || ni >= n || nj < 0 || nj >= n) {
+      const ni = gi + (D8_DI[k] as number);
+      const nj = gj + (D8_DJ[k] as number);
+      if (ni < iLo || ni > iHi || nj < jLo || nj > jHi) {
         continue;
       }
-      const nb = nj * n + ni;
-      const h = data[nb] as number;
-      // Strictly uphill only; ties go to the lowest cell index.
-      if (h <= curH) {
+      const nbLocal = (nj - jLo) * w + (ni - iLo);
+      if (settled[nbLocal] === 1) {
         continue;
       }
-      if (bestCell < 0 || h > bestH || (h === bestH && nb < bestCell)) {
-        bestH = h;
-        bestCell = nb;
+      const nbCell = nj * n + ni;
+      const nbH = data[nbCell] as number;
+      const candB = curB < nbH ? curB : nbH;
+      const candSteps = curSteps + 1;
+      const oldB = bestB[nbLocal] as number;
+      let better = false;
+      if (oldB < 0) {
+        better = true;
+      } else if (candB > oldB) {
+        better = true;
+      } else if (candB === oldB) {
+        const oldSteps = bestSteps[nbLocal] as number;
+        if (candSteps < oldSteps) {
+          better = true;
+        } else if (candSteps === oldSteps && local < (parent[nbLocal] as number)) {
+          better = true;
+        }
       }
+      if (!better) {
+        continue;
+      }
+      bestB[nbLocal] = candB;
+      bestSteps[nbLocal] = candSteps;
+      parent[nbLocal] = local;
+      heap.push(candB, candSteps, nbLocal);
     }
-    if (bestCell < 0) {
-      // Reached a local maximum that is not the summit.
-      return null;
-    }
-    cur = bestCell;
-    path.push(cur);
   }
-  return cur === summitCell ? path : null;
+  return null;
 }
 
 export function featuresStage(d: WorldDraft, rng: Rng, opts: WorldOptions): WorldDraft {

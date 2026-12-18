@@ -248,3 +248,6 @@ export const EXPOSURE_RING_M = 120; // m, Fixed (TDD P3.2)
 export const EXPOSURE_RING_POINTS = 8; // count, Fixed (TDD P3.2)
 export const EXPOSURE_SCALE_M = 25; // m, Fixed (TDD P3.2)
 export const EXPOSURE_UPDATE_S = 0.25; // s, Fixed (TDD P3.2)
+
+// --- Phase 2: named ridges (TDD P2.2, P2-T04) ---
+export const RIDGE_SEARCH_MARGIN_M = 300; // m, Fixed (ADR 0011 maximin path bounding box)
