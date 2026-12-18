@@ -4,26 +4,40 @@ import type { World } from '../contracts/world';
 import type { WorldOptions } from '../core/worldgen/draft';
 import { generateWorld } from '../core/worldgen/index';
 import { syntheticWorldForKey } from '../core/worldgen/synthetic';
+import { computeHillshade } from '../ui/map/hillshade';
 
 export type WorldSource = 'worker' | 'main';
+
+export interface WorldWithHillshade {
+  world: World;
+  hillshade: Uint8Array;
+}
 
 interface WorldgenRequest {
   id: number;
   seedKey: string;
   opts?: WorldOptions;
+  withHillshade?: boolean;
 }
 
 interface WorldgenReply {
   id: number;
   ok: boolean;
   world?: World;
+  hillshade?: Uint8Array;
   error?: string;
+}
+
+interface LoadedWorld {
+  world: World;
+  hillshade: Uint8Array | null;
 }
 
 interface PendingRequest {
   seedKey: string;
   opts: WorldOptions | undefined;
-  resolve: (world: World) => void;
+  withHillshade: boolean;
+  resolve: (result: LoadedWorld) => void;
   reject: (error: Error) => void;
 }
 
@@ -48,7 +62,10 @@ function handleBrokenWorker(w: Worker): void {
   const queued = Array.from(pending.values());
   pending.clear();
   for (const request of queued) {
-    loadWorldMainThread(request.seedKey, request.opts).then(request.resolve, request.reject);
+    loadWorldMainThreadFull(request.seedKey, request.opts, request.withHillshade).then(
+      request.resolve,
+      request.reject,
+    );
   }
 }
 
@@ -70,7 +87,10 @@ function getWorker(): Worker | null {
       pending.delete(reply.id);
       if (reply.ok && reply.world) {
         reportSource('worker');
-        request.resolve(reply.world);
+        const hillshade =
+          reply.hillshade ??
+          (request.withHillshade ? computeHillshade(reply.world.hf) : null);
+        request.resolve({ world: reply.world, hillshade });
       } else {
         request.reject(new Error(reply.error ?? 'worldgen worker failed'));
       }
@@ -96,30 +116,59 @@ export async function loadWorldMainThread(seedKey: string, opts?: WorldOptions):
   return world;
 }
 
-export function loadWorld(seedKey: string, opts?: WorldOptions): Promise<World> {
+async function loadWorldMainThreadFull(
+  seedKey: string,
+  opts: WorldOptions | undefined,
+  withHillshade: boolean,
+): Promise<LoadedWorld> {
+  const world = generateWorld(seedKey, opts);
+  reportSource('main');
+  const hillshade = withHillshade ? computeHillshade(world.hf) : null;
+  return { world, hillshade };
+}
+
+function loadWorldInternal(
+  seedKey: string,
+  opts: WorldOptions | undefined,
+  withHillshade: boolean,
+): Promise<LoadedWorld> {
   if (seedKey.startsWith('synthetic:')) {
     const synthetic = syntheticWorldForKey(seedKey);
     if (synthetic === null) {
       return Promise.reject(new Error(`Unknown synthetic seed: ${seedKey}`));
     }
     reportSource('main');
-    return Promise.resolve(synthetic);
+    const hillshade = withHillshade ? computeHillshade(synthetic.hf) : null;
+    return Promise.resolve({ world: synthetic, hillshade });
   }
   const w = getWorker();
   if (w === null) {
-    return loadWorldMainThread(seedKey, opts);
+    return loadWorldMainThreadFull(seedKey, opts, withHillshade);
   }
-  return new Promise<World>((resolve, reject) => {
+  return new Promise<LoadedWorld>((resolve, reject) => {
     const id = nextId++;
-    pending.set(id, { seedKey, opts, resolve, reject });
-    const request: WorldgenRequest = { id, seedKey, opts };
+    pending.set(id, { seedKey, opts, withHillshade, resolve, reject });
+    const request: WorldgenRequest = withHillshade ? { id, seedKey, opts, withHillshade } : { id, seedKey, opts };
     try {
       w.postMessage(request);
     } catch {
       pending.delete(id);
-      loadWorldMainThread(seedKey, opts).then(resolve, reject);
+      loadWorldMainThreadFull(seedKey, opts, withHillshade).then(resolve, reject);
     }
   });
+}
+
+export function loadWorld(seedKey: string, opts?: WorldOptions): Promise<World> {
+  return loadWorldInternal(seedKey, opts, false).then((result) => result.world);
+}
+
+export async function loadWorldWithHillshade(
+  seedKey: string,
+  opts?: WorldOptions,
+): Promise<WorldWithHillshade> {
+  const result = await loadWorldInternal(seedKey, opts, true);
+  const hillshade = result.hillshade ?? computeHillshade(result.world.hf);
+  return { world: result.world, hillshade };
 }
 
 export function resetWorldClientForTests(): void {
