@@ -25,6 +25,7 @@ import {
   type MapView,
   type RenderStats,
 } from '../ui/map/renderer';
+import type { MapSheet, MapSheetInfo } from '../ui/map/sheet';
 import { loadMapWorld, loadWorld } from './worldClient';
 
 export interface WorldSummary {
@@ -66,6 +67,11 @@ export interface MapTestApi {
   renderHash(): Promise<string>;
   labels(): MapTestLabels;
   timeRender(n?: number): number;
+  rulerText(): string | null;
+  ruler(): { a: Vec2; b: Vec2 | null } | null;
+  sheetInfo(): MapSheetInfo | null;
+  sheetScreenPoint(e: number, n: number): { x: number; y: number } | null;
+  sheetHash(): Promise<string>;
 }
 
 export interface WhiteoutDebugApi {
@@ -108,6 +114,7 @@ export interface WhiteoutDebugApi {
 export interface DebugHost {
   getSim(): (SimDebug & { view(): SimView; step(input: SimInput): SimEvent[] }) | null;
   getWorld(): World | null;
+  getMapSheet(): MapSheet | null;
   getRenderer(): WebGLRenderer | null;
   getChunks(): ChunkManager | null;
   getCanvas(): HTMLCanvasElement;
@@ -247,7 +254,7 @@ export function countDarkPixelsOfBox(
   return dark;
 }
 
-function createMapTestApi(): MapTestApi {
+function createMapTestApi(host: DebugHost): MapTestApi {
   let canvas: HTMLCanvasElement | null = null;
   let ctx: CanvasRenderingContext2D | null = null;
   let renderer: MapRenderer | null = null;
@@ -357,6 +364,15 @@ function createMapTestApi(): MapTestApi {
       const mid = Math.floor(times.length / 2);
       return times.length % 2 === 1 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
     },
+    rulerText: () => host.getMapSheet()?.rulerText() ?? null,
+    ruler: () => host.getMapSheet()?.ruler() ?? null,
+    sheetInfo: () => host.getMapSheet()?.info() ?? null,
+    sheetScreenPoint: (e, n) => host.getMapSheet()?.screenPoint(e, n) ?? null,
+    sheetHash: async () => {
+      const sheet = host.getMapSheet();
+      if (sheet === null) throw new Error('mapTest.sheetHash: no active run');
+      return sheet.renderHash();
+    },
   };
 }
 
@@ -368,7 +384,7 @@ export function createDebugApi(host: DebugHost): WhiteoutDebugApi {
       renderMix: (opts) => renderMix(opts),
       liveNodesAfterWalk: (opts) => liveNodesAfterWalk(opts),
     },
-    mapTest: createMapTestApi(),
+    mapTest: createMapTestApi(host),
     getView: () => {
       const sim = host.getSim();
       return sim === null ? null : copySimView(sim.view());

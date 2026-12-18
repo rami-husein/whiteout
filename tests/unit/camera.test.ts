@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { SimView } from '../../src/contracts/sim';
 import { Surface } from '../../src/contracts/world';
 import { HEAD_BOB_M, SIGHT_FOV_DEG } from '../../src/core/constants';
-import { CameraRig } from '../../src/render/camera';
+import { CameraRig, setMapSheetOffset } from '../../src/render/camera';
 import { drawRadiusM } from '../../src/render/terrain/chunkManager';
 
 function makeView(partial: Partial<SimView> = {}): SimView {
@@ -119,5 +119,28 @@ describe('P1-T10 camera rig', () => {
 
     rig.apply(normal, sighting, 1, { reducedMotion: false, fovDeg: 70, dtS: 0 });
     expect(camera.fov).toBeCloseTo(70, 6);
+  });
+
+  it('setMapSheetOffset moves the horizon to 0.21 H and clears back to 0.5 H', () => {
+    const W = 1600;
+    const H = 900;
+    const camera = new THREE.PerspectiveCamera(70, W / H, 0.1, 100);
+    const projectY = (): number => {
+      camera.updateMatrixWorld();
+      camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+      return new THREE.Vector3(0, 0, -30).project(camera).y;
+    };
+
+    expect(projectY()).toBeCloseTo(0, 6);
+    expect((0.5 - projectY() / 2) * H).toBeCloseTo(0.5 * H, 3);
+
+    setMapSheetOffset(camera, true, W, H);
+    const openNdc = projectY();
+    expect(openNdc).toBeCloseTo(0.58, 6);
+    expect((0.5 - openNdc / 2) * H).toBeCloseTo(0.21 * H, 3);
+
+    setMapSheetOffset(camera, false, W, H);
+    expect(projectY()).toBeCloseTo(0, 6);
+    expect(camera.view?.enabled ?? false).toBe(false);
   });
 });

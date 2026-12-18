@@ -13,6 +13,12 @@ export const BINDINGS = {
   bezelLeft: ['KeyQ'],
   bezelRight: ['KeyE'],
   map: ['KeyM'],
+  mapFull: ['KeyF'],
+  mapLookLeft: ['ArrowLeft'],
+  mapLookRight: ['ArrowRight'],
+  placeFix: ['KeyP'],
+  undoFix: ['Backspace'],
+  ruler: ['KeyR'],
   pause: ['Escape'],
 } as const;
 
@@ -23,6 +29,7 @@ export interface InputTuning {
   bezelFastStepDeg: number;
   bezelRepeatHz: number;
   clickDragThresholdPx: number;
+  mapLookDegPerS: number;
 }
 
 // Mirrors src/core/constants.ts for one-argument construction; the app passes the
@@ -34,7 +41,10 @@ export const DEFAULT_INPUT_TUNING: InputTuning = {
   bezelFastStepDeg: 5,
   bezelRepeatHz: 10,
   clickDragThresholdPx: 4,
+  mapLookDegPerS: 60,
 };
+
+const DEG_TO_RAD = Math.PI / 180;
 
 interface BezelHold {
   dir: number;
@@ -66,8 +76,15 @@ export class InputController {
   private hasLastClient = false;
   private wasLocked = false;
   private attached = false;
+  private mapOpen = false;
+  private rulerDown = false;
   onPause: (() => void) | null = null;
   onPick: ((ndcX: number, ndcY: number) => void) | null = null;
+  onMapToggle: (() => void) | null = null;
+  onMapFullToggle: (() => void) | null = null;
+  onPlaceFix: (() => void) | null = null;
+  onUndoFix: (() => void) | null = null;
+  onRulerHold: ((held: boolean) => void) | null = null;
 
   constructor(target: HTMLElement, tuning: InputTuning = DEFAULT_INPUT_TUNING) {
     this.target = target;
@@ -76,6 +93,23 @@ export class InputController {
 
   get locked(): boolean {
     return typeof document !== 'undefined' && document.pointerLockElement === this.target;
+  }
+
+  get isMapOpen(): boolean {
+    return this.mapOpen;
+  }
+
+  setMapOpen(open: boolean): void {
+    this.mapOpen = open;
+    if (open) {
+      // While the map is open the pointer belongs to the sheet, not the view.
+      this.dragButtonDown = false;
+      this.dragDistancePx = 0;
+      this.hasLastClient = false;
+      this.mouseDx = 0;
+      this.mouseDy = 0;
+      this.rightDown = false;
+    }
   }
 
   attach(): void {
@@ -142,15 +176,25 @@ export class InputController {
     this.mouseDx = 0;
     this.mouseDy = 0;
     const invert = opts.invertY ? -1 : 1;
-    const yawDeltaRad = dx * this.tuning.mouseRadPerPx * factor;
+    let yawDeltaRad = dx * this.tuning.mouseRadPerPx * factor;
     const pitchDeltaRad = -dy * this.tuning.mouseRadPerPx * factor * invert;
 
     let moveFwd = 0;
-    if (this.anyDown(BINDINGS.forward)) moveFwd += 1;
-    if (this.anyDown(BINDINGS.back)) moveFwd -= 1;
     let moveStrafe = 0;
-    if (this.anyDown(BINDINGS.right)) moveStrafe += 1;
-    if (this.anyDown(BINDINGS.left)) moveStrafe -= 1;
+    if (this.mapOpen) {
+      // Look while reading: arrow keys turn the view at a fixed rate.
+      let look = 0;
+      if (this.anyDown(BINDINGS.mapLookLeft)) look -= 1;
+      if (this.anyDown(BINDINGS.mapLookRight)) look += 1;
+      if (look !== 0) {
+        yawDeltaRad += look * this.tuning.mapLookDegPerS * DEG_TO_RAD * dtS;
+      }
+    } else {
+      if (this.anyDown(BINDINGS.forward)) moveFwd += 1;
+      if (this.anyDown(BINDINGS.back)) moveFwd -= 1;
+      if (this.anyDown(BINDINGS.right)) moveStrafe += 1;
+      if (this.anyDown(BINDINGS.left)) moveStrafe -= 1;
+    }
 
     const bezelDeltaDeg = this.pendingBezelDeg;
     this.pendingBezelDeg = 0;
@@ -163,7 +207,7 @@ export class InputController {
       pitchDeltaRad,
       sight,
       bezelDeltaDeg,
-      mapOpen: false,
+      mapOpen: this.mapOpen,
       walkTarget: null,
       placeFix: null,
       undoFix: false,
@@ -208,6 +252,7 @@ export class InputController {
     this.dragButtonDown = false;
     this.dragDistancePx = 0;
     this.hasLastClient = false;
+    this.rulerDown = false;
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
@@ -215,6 +260,39 @@ export class InputController {
     if (isCodeIn(BINDINGS.pause, event.code)) {
       this.onPause?.();
       return;
+    }
+    if (isCodeIn(BINDINGS.map, event.code)) {
+      this.onMapToggle?.();
+      return;
+    }
+    if (this.mapOpen) {
+      if (isCodeIn(BINDINGS.mapFull, event.code)) {
+        this.onMapFullToggle?.();
+        return;
+      }
+      if (isCodeIn(BINDINGS.placeFix, event.code)) {
+        this.onPlaceFix?.();
+        return;
+      }
+      if (isCodeIn(BINDINGS.undoFix, event.code)) {
+        this.onUndoFix?.();
+        event.preventDefault();
+        return;
+      }
+      if (
+        isCodeIn(BINDINGS.mapLookLeft, event.code) ||
+        isCodeIn(BINDINGS.mapLookRight, event.code) ||
+        isCodeIn(BINDINGS.forward, event.code) ||
+        isCodeIn(BINDINGS.back, event.code)
+      ) {
+        event.preventDefault();
+      }
+    }
+    if (isCodeIn(BINDINGS.ruler, event.code)) {
+      if (!this.rulerDown) {
+        this.rulerDown = true;
+        this.onRulerHold?.(true);
+      }
     }
     const bezelCode = isCodeIn(BINDINGS.bezelLeft, event.code)
       ? 'left'
@@ -233,6 +311,10 @@ export class InputController {
   private onKeyUp = (event: KeyboardEvent): void => {
     this.keys.delete(event.code);
     this.bezelHeld.delete(event.code);
+    if (isCodeIn(BINDINGS.ruler, event.code) && this.rulerDown) {
+      this.rulerDown = false;
+      this.onRulerHold?.(false);
+    }
   };
 
   private onBlur = (): void => {
@@ -242,6 +324,10 @@ export class InputController {
     this.dragButtonDown = false;
     this.dragDistancePx = 0;
     this.hasLastClient = false;
+    if (this.rulerDown) {
+      this.rulerDown = false;
+      this.onRulerHold?.(false);
+    }
   };
 
   private onContextMenu = (event: MouseEvent): void => {
@@ -256,7 +342,10 @@ export class InputController {
       this.rightDown = false;
       this.dragButtonDown = false;
       this.dragDistancePx = 0;
-      this.onPause?.();
+      // Releasing the pointer to read the map is not a pause request.
+      if (!this.mapOpen) {
+        this.onPause?.();
+      }
     }
     this.wasLocked = now;
   };
@@ -266,6 +355,7 @@ export class InputController {
   };
 
   private onMouseDown = (event: MouseEvent): void => {
+    if (this.mapOpen) return;
     if (event.button === 2) {
       if (this.locked || event.target === this.target) {
         this.rightDown = true;
@@ -287,6 +377,13 @@ export class InputController {
   };
 
   private onMouseUp = (event: MouseEvent): void => {
+    if (this.mapOpen) {
+      this.rightDown = false;
+      this.dragButtonDown = false;
+      this.dragDistancePx = 0;
+      this.hasLastClient = false;
+      return;
+    }
     if (event.button === 2) {
       this.rightDown = false;
       return;
@@ -303,6 +400,7 @@ export class InputController {
   };
 
   private onMouseMove = (event: MouseEvent): void => {
+    if (this.mapOpen) return;
     const locked = this.locked;
     const dragLook = !locked && this.dragButtonDown;
     if (!locked && !dragLook) return;

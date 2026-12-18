@@ -251,3 +251,13 @@ export const EXPOSURE_UPDATE_S = 0.25; // s, Fixed (TDD P3.2)
 
 // --- Phase 2: named ridges (TDD P2.2, P2-T04) ---
 export const RIDGE_SEARCH_MARGIN_M = 300; // m, Fixed (ADR 0011 maximin path bounding box)
+
+// --- Phase 2: map sheet interaction and stream audio timeout (TDD P2.5, P2-T08) ---
+export const MAP_LOOK_DEG_PER_S = 60; // degrees/s, Fixed (TDD P2.5 arrow look while map open)
+export const MAP_SHEET_ANIM_MS = 150; // ms, Fixed (TDD P2.5 open/close)
+export const MAP_ZOOM_MIN_PX_PER_M = 0.3; // px/m, Fixed (TDD P2.5)
+export const MAP_ZOOM_MAX_PX_PER_M = 3; // px/m, Fixed (TDD P2.5)
+export const STREAM_AUDIO_TIMEOUT_S = 0.25; // s, Fixed (P2-T08 stream silence timeout)
+
+// --- Phase 2: hydrology non-planar fill (TDD P2.1; ADR 0010) ---
+export const FILL_JITTER_UNITS = 4; // height units (1/16 m), Tunable (0 = planar epsilon fill)

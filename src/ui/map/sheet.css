@@ -1,0 +1,93 @@
+/* Map bottom sheet (TDD P2.5, P2-T08). Slides over the canvas; the compass
+   HUD stays in the top band while the sheet is open. */
+
+.map-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--map-sheet-height, 58vh);
+  z-index: 4;
+  background: hsl(45, 14%, 85%);
+  border-top: 1px solid hsl(28, 35%, 22% / 0.55);
+  box-shadow: 0 -8px 24px hsl(210, 12%, 8% / 0.35);
+  transform: translateY(100%);
+  transition: transform var(--map-sheet-anim-ms, 150ms) ease;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.map-sheet--open {
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.map-sheet--full {
+  height: 100vh;
+}
+
+.map-sheet__canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-sheet__ruler-btn {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 2;
+  font: 600 13px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  padding: 6px 10px;
+  border: 1px solid hsl(28, 35%, 22% / 0.55);
+  border-radius: 3px;
+  background: hsl(45, 14%, 85% / 0.92);
+  color: hsl(28, 35%, 22%);
+  cursor: pointer;
+}
+
+.map-sheet__ruler-btn[aria-pressed='true'] {
+  background: hsl(210, 10%, 28%);
+  color: hsl(45, 14%, 92%);
+}
+
+.map-sheet__elevation {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: hsl(210, 12%, 10% / 0.88);
+  color: hsl(210, 8%, 94%);
+  font: 600 12px/1.2 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  white-space: nowrap;
+}
+
+/* Pinned compass dial stays above the sheet and moves to the bottom-left of
+   the visible top band while the 58 percent sheet is open, and to the
+   top-left in full-screen mode. */
+.compass--map-open,
+.compass--map-full {
+  z-index: 30;
+}
+
+.compass--map-open:not(.compass--sighting) {
+  bottom: calc(var(--map-sheet-height, 58vh) + 16px);
+}
+
+.compass--map-full:not(.compass--sighting) {
+  top: 16px;
+  bottom: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-sheet {
+    transition: none;
+  }
+}

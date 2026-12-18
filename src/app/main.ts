@@ -11,19 +11,23 @@ import {
   BEZEL_STEP_DEG,
   CLICK_DRAG_THRESHOLD_PX,
   FOV_DEG,
+  MAP_LOOK_DEG_PER_S,
   MOUSE_RAD_PER_PX,
   PICK_RANGE_FACTOR,
   SIGHT_SENSITIVITY_FACTOR,
   SIM_DT_S,
+  STREAM_AUDIO_TIMEOUT_S,
 } from '../core/constants';
 import { createSim } from '../core/sim/run';
-import { CameraRig } from '../render/camera';
+import { CameraRig, setMapSheetOffset } from '../render/camera';
 import { pickTerrain } from '../render/pick';
 import { createTerrainScene, type TerrainScene } from '../render/scene';
 import { isDebugEnabled } from '../platform/debug';
 import { InputController, type InputTuning } from '../platform/input';
 import { createCompassHud, type CompassHud } from '../ui/hud/compass';
 import { createPaceBeads, type PaceBeads } from '../ui/hud/beads';
+import type { MapData } from '../ui/map/mapData';
+import { createMapSheet, type MapSheet } from '../ui/map/sheet';
 import { createDirector, type Director } from '../audio/director';
 import { createAudioEngine, type AudioEngine } from '../audio/engine';
 import { ACTIVATION_CHECK_MS } from '../audio/recipes';
@@ -36,7 +40,7 @@ import {
 } from './debugApi';
 import { Loop } from './loop';
 import { StateMachine } from './states';
-import { loadWorld } from './worldClient';
+import { loadMapWorld } from './worldClient';
 
 const SUBTITLE = 'Cross the island by map, compass and pace.';
 const MAX_SEED_CHARS = 40;
@@ -49,6 +53,7 @@ const INPUT_TUNING: InputTuning = {
   bezelFastStepDeg: BEZEL_FAST_STEP_DEG,
   bezelRepeatHz: BEZEL_REPEAT_HZ,
   clickDragThresholdPx: CLICK_DRAG_THRESHOLD_PX,
+  mapLookDegPerS: MAP_LOOK_DEG_PER_S,
 };
 
 const ZERO_INPUT: SimInput = {
@@ -83,11 +88,14 @@ interface ActiveRun {
   input: InputController;
   rig: CameraRig;
   hud: CompassHud;
+  compassEl: HTMLElement | null;
+  sheet: MapSheet;
   beads: PaceBeads;
   audio: AudioRuntime | null;
   prevView: SimView;
   curView: SimView;
   lastEvents: SimEvent[];
+  lastStreamTS: number | null;
   lastAlpha: number;
   framesRendered: number;
   onResize: () => void;
@@ -201,11 +209,14 @@ const urlSeed = sanitizeSeed(urlParams.get('seed'));
 // Daily seeds arrive in Phase 7; 'alpha' is the Phase 1 stand-in.
 let pendingSeed = urlSeed !== '' ? urlSeed : 'alpha';
 const beadsForced = urlParams.get('beads') === '1';
+const assistElevation = urlParams.get('assist') === '1';
 
 let active: ActiveRun | null = null;
 let lastEvents: SimEvent[] = [];
 let holdOverride: Partial<SimInput> | null = null;
 let pendingWalkTarget: Vec2 | null = null;
+let pendingFixes: Vec2[] = [];
+let pendingUndoCount = 0;
 let startSeq = 0;
 
 // Audio lifecycle (TDD P3.3): no AudioContext exists until the Start click
@@ -342,13 +353,39 @@ function clearTestBoxes(): void {
 
 const skipFogPatch = isDebugEnabled() && urlParams.get('nofogpatch') === '1';
 
+function consumePendingFixInput(): { placeFix: Vec2 | null; undoFix: boolean } {
+  let placeFix: Vec2 | null = null;
+  if (pendingFixes.length > 0) {
+    placeFix = pendingFixes.shift() ?? null;
+  }
+  let undoFix = false;
+  if (pendingUndoCount > 0) {
+    pendingUndoCount--;
+    undoFix = true;
+  }
+  return { placeFix, undoFix };
+}
+
 function stepRun(run: ActiveRun): void {
   const sampled = run.input.sample(SIM_DT_S, { sensitivity: 1, invertY: false });
   const target = pendingWalkTarget;
   pendingWalkTarget = null;
-  const withTarget: SimInput = target === null ? sampled : { ...sampled, walkTarget: target };
+  const pending = consumePendingFixInput();
+  const withTarget: SimInput = {
+    ...sampled,
+    walkTarget: target,
+    placeFix: pending.placeFix,
+    undoFix: pending.undoFix,
+  };
   const inputForStep: SimInput =
-    holdOverride !== null ? { ...withTarget, ...holdOverride } : withTarget;
+    holdOverride !== null
+      ? {
+          ...withTarget,
+          ...holdOverride,
+          placeFix: pending.placeFix ?? holdOverride.placeFix ?? null,
+          undoFix: pending.undoFix || Boolean(holdOverride.undoFix),
+        }
+      : withTarget;
   run.prevView = run.curView;
   run.lastEvents = run.sim.step(inputForStep);
   lastEvents = run.lastEvents;
@@ -360,7 +397,23 @@ function handleStepAudio(run: ActiveRun): void {
   // SimEvent carries no time field: the step that produced the batch has sim
   // time = view.tS after that step, and it is also simNow at this instant.
   const stepSimT = run.curView.tS;
+  let sawStream = false;
+  for (const event of run.lastEvents) {
+    if (event.type === 'streamNear') {
+      run.lastStreamTS = stepSimT;
+      sawStream = true;
+      if (run.audio !== null) {
+        run.audio.director.setStreamDistance(event.distM, event.bearingDeg);
+      }
+    }
+  }
   if (run.audio !== null) {
+    if (
+      !sawStream &&
+      (run.lastStreamTS === null || stepSimT - run.lastStreamTS >= STREAM_AUDIO_TIMEOUT_S)
+    ) {
+      run.audio.director.setStreamDistance(Infinity, 0);
+    }
     run.audio.director.handleEvents(run.lastEvents, stepSimT, stepSimT);
   }
   for (const event of run.lastEvents) {
@@ -382,6 +435,8 @@ function renderFrame(run: ActiveRun, alpha: number, frameDtS: number): void {
     dtS: frameDtS,
   });
   run.hud.update(view.compass);
+  // Only fix marks cross the UI boundary; truth and player position never do.
+  run.sheet.setFixes(view.fixes.map((fix, index) => ({ mark: fix.mark, index: index + 1 })));
   if (run.audio !== null) {
     run.audio.director.update(view, view.tS);
   }
@@ -396,6 +451,40 @@ function applyResize(run: ActiveRun): void {
   run.renderer.setSize(width, height);
   run.terrain.camera.aspect = width / Math.max(1, height);
   run.terrain.camera.updateProjectionMatrix();
+  if (run.sheet.isOpen()) {
+    setMapSheetOffset(run.terrain.camera, true, width, height);
+  }
+}
+
+function syncMapUi(run: ActiveRun): void {
+  const open = run.sheet.isOpen();
+  const full = run.sheet.isFull();
+  if (run.compassEl !== null) {
+    run.compassEl.classList.toggle('compass--map-open', open && !full);
+    run.compassEl.classList.toggle('compass--map-full', open && full);
+  }
+  setMapSheetOffset(run.terrain.camera, open, window.innerWidth, window.innerHeight);
+}
+
+function setMapOpen(run: ActiveRun, open: boolean): void {
+  if (open === run.sheet.isOpen()) return;
+  if (open) {
+    // Mark the input controller first so releasing pointer lock is not treated
+    // as a pause request.
+    run.input.setMapOpen(true);
+    run.sheet.open();
+    if (document.pointerLockElement === canvas && typeof document.exitPointerLock === 'function') {
+      try {
+        document.exitPointerLock();
+      } catch {
+        // ignore: lock already released
+      }
+    }
+  } else {
+    run.sheet.close();
+    run.input.setMapOpen(false);
+  }
+  syncMapUi(run);
 }
 
 function teardownRun(): void {
@@ -405,12 +494,15 @@ function teardownRun(): void {
   pendingWalkTarget = null;
   run.loop.stop();
   run.input.detach();
+  run.sheet.destroy();
   run.hud.destroy();
   run.beads.destroy();
   disposeAudio(run.audio);
   resetAudioUi();
   hudRoot.hidden = true;
   clearTestBoxes();
+  pendingFixes = [];
+  pendingUndoCount = 0;
   window.removeEventListener('resize', run.onResize);
 
   const geometries = new Set<THREE.BufferGeometry>();
@@ -455,7 +547,9 @@ function resumeRun(): void {
   pauseOverlay.hidden = true;
   if (active !== null) {
     active.loop.paused = false;
-    active.input.requestLock();
+    if (!active.sheet.isOpen()) {
+      active.input.requestLock();
+    }
     if (active.audio !== null) {
       void active.audio.ctx.resume().catch(() => undefined);
     }
@@ -510,9 +604,9 @@ async function startRun(): Promise<void> {
   pauseOverlay.hidden = true;
   canvas.style.display = 'none';
 
-  let world: World;
+  let mapData: MapData;
   try {
-    world = await loadWorld(seedKey);
+    mapData = await loadMapWorld(seedKey);
   } catch {
     if (seq !== startSeq) {
       disposeAudio(audio);
@@ -529,6 +623,7 @@ async function startRun(): Promise<void> {
     disposeAudio(audio);
     return;
   }
+  const world = mapData.world;
 
   let renderer: THREE.WebGLRenderer;
   try {
@@ -566,6 +661,45 @@ async function startRun(): Promise<void> {
   };
   const rig = new CameraRig(terrain.camera);
   const hud = createCompassHud(hudRoot);
+  const compassEl = hudRoot.querySelector<HTMLElement>('#compass');
+  const sheet = createMapSheet({
+    data: mapData,
+    destinationHutId: world.hut.id,
+    onPlaceFix: (mark) => {
+      pendingFixes.push(mark);
+    },
+  });
+  sheet.setAssistElevation(assistElevation);
+  input.onMapToggle = () => {
+    const run = active;
+    if (run === null || states.state !== 'run' || states.paused) return;
+    setMapOpen(run, !run.sheet.isOpen());
+  };
+  input.onMapFullToggle = () => {
+    const run = active;
+    if (run === null || states.state !== 'run' || states.paused) return;
+    if (!run.sheet.isOpen()) return;
+    run.sheet.setFull(!run.sheet.isFull());
+    syncMapUi(run);
+  };
+  input.onPlaceFix = () => {
+    const run = active;
+    if (run === null || states.state !== 'run' || states.paused) return;
+    if (!run.sheet.isOpen()) return;
+    const mark = run.sheet.cursorWorld();
+    if (mark !== null) pendingFixes.push(mark);
+  };
+  input.onUndoFix = () => {
+    const run = active;
+    if (run === null || states.state !== 'run' || states.paused) return;
+    if (!run.sheet.isOpen()) return;
+    pendingUndoCount++;
+  };
+  input.onRulerHold = (held: boolean) => {
+    const run = active;
+    if (run === null) return;
+    run.sheet.setRulerKeyHeld(held);
+  };
   if (audio === null) {
     audio = createAudioRuntime();
   }
@@ -597,11 +731,14 @@ async function startRun(): Promise<void> {
     input,
     rig,
     hud,
+    compassEl,
+    sheet,
     beads,
     audio: runAudio,
     prevView: initialView,
     curView: copySimView(sim.view()),
     lastEvents: [],
+    lastStreamTS: null,
     lastAlpha: 0,
     framesRendered: 0,
     onResize,
@@ -641,7 +778,14 @@ function debugAdvance(seconds: number): void {
   for (let i = 0; i < steps; i++) {
     const target = pendingWalkTarget;
     pendingWalkTarget = null;
-    const stepInput: SimInput = target === null ? ZERO_INPUT : { ...ZERO_INPUT, walkTarget: target };
+    const pending = consumePendingFixInput();
+    const stepInput: SimInput = {
+      ...ZERO_INPUT,
+      mapOpen: run.sheet.isOpen(),
+      walkTarget: target,
+      placeFix: pending.placeFix,
+      undoFix: pending.undoFix,
+    };
     run.prevView = run.curView;
     run.lastEvents = run.sim.step(stepInput);
     lastEvents = run.lastEvents;
@@ -753,6 +897,7 @@ quitButton.addEventListener('click', quitToTitle);
 const debugHost: DebugHost = {
   getSim: () => active?.sim ?? null,
   getWorld: () => active?.world ?? null,
+  getMapSheet: () => active?.sheet ?? null,
   getRenderer: () => active?.renderer ?? null,
   getChunks: () => active?.terrain.chunks ?? null,
   getCanvas: () => canvas,

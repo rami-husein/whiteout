@@ -6,6 +6,31 @@ import type { SimView } from '../contracts/sim';
 import { HEAD_BOB_M, SIGHT_FOV_DEG, SIGHT_FOV_TRANSITION_S } from '../core/constants';
 import { updateCameraFar } from './scene';
 
+// With the bottom map sheet open, move the centre of projection to the middle
+// of the visible top band: offset 0.29 H puts NDC y=0 at 0.21 H (TDD P2.5).
+const MAP_SHEET_VIEW_OFFSET_H = 0.29;
+
+export function setMapSheetOffset(
+  camera: THREE.PerspectiveCamera,
+  open: boolean,
+  widthPx: number,
+  heightPx: number,
+): void {
+  if (open && widthPx > 0 && heightPx > 0) {
+    camera.setViewOffset(
+      widthPx,
+      heightPx,
+      0,
+      MAP_SHEET_VIEW_OFFSET_H * heightPx,
+      widthPx,
+      heightPx,
+    );
+  } else {
+    camera.clearViewOffset();
+  }
+  camera.updateProjectionMatrix();
+}
+
 export interface CameraRigOptions {
   reducedMotion: boolean;
   fovDeg: number;
