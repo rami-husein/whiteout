@@ -35,3 +35,6 @@
 - P3-T02 a69a251 stream proximity index, crest exposure, wind model (P3-A11, P3-A12)
 - P2-T03 (sim) a69a251 lake water-depth blocking, 4 m lake grid, reason sea (P2.1 step 9)
 - P2-T10 (sim) a69a251 mapOpen movement suppression/yaw, pencil fixes (P2-A6 movement, P2-A7)
+- P2-T04 b3cc64e prominence-based named features (summits, saddles, ridges, streams, tarns) and ASCII name generator; P2-A1 names 45/50 seeds >= 6 summits, all unique/ASCII (ADR 0011 records greedy-ascent ridge drops)
+- P2-T04 fix b3cc64e hydrology routing jitter J=6 units (ADR 0010); previews regenerated, 50-seed hydrology suite green
+- P2-T04 fix b3cc64e bench strict A10/P2-A3 budgets only with BENCH=1, loose 10 s bound otherwise; check:all runs strict bench; hydrology/surfaces timing assertions strict only under BENCH=1 to avoid full-suite contention flakes
