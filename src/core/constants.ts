@@ -194,3 +194,7 @@ export const HEAD_BOB_M = 0.025; // m peak, Fixed (TDD P1.5)
 export const SIGHT_FOV_TRANSITION_S = 0.25; // s, Fixed (TDD P1.6: FOV 70 -> 45)
 export const MAX_STEPS_PER_FRAME = 5; // count, Fixed (TDD 1.7)
 export const MAX_FRAME_DT_S = 0.25; // s, Fixed (cap one real frame dt)
+
+// --- Phase 3: stride downhill gain (TDD P3.1) ---
+export const DOWNHILL_STRIDE_GAIN = 0.5; // dimensionless, Tunable (downhill stride = 1 + 0.5 * -g)
+export const CHIME_TRUE_EVERY_M = 100; // m of real distance, Fixed (TDD P3.1/P3-A4 true chime mode)

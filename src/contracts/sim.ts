@@ -14,12 +14,14 @@ export interface SimView {
   tS: number; pos: Vec2; eyeU: number; yawRad: number; pitchRad: number; tiltRad: number;
   stepPhase: number; moving: boolean; mapOpen: boolean;
   fatigue: number; cold: number; visibilityM: number; glimpse: GlimpseView;
+  exposure: number; windFromDeg: number;
+  doublePaces: number; nominalM: number; pathM: number;
   compass: { needleDeg: number; bezelDeg: number; sighting: boolean };
   surfaceUnderfoot: Surface; fixes: readonly Fix[]; ended: RunOutcome | null;
 }
 export type SimEvent =
   | { type: 'step'; foot: 'L' | 'R'; surface: Surface; strideM: number; gradient: number; speedMps: number }
-  | { type: 'chime'; index: number }
+  | { type: 'chime'; index: number; triple: boolean }
   | { type: 'glimpsePrewarm' } | { type: 'glimpseStart'; peakM: number } | { type: 'glimpseEnd' }
   | { type: 'fix'; fix: Fix } | { type: 'windShift'; fromDeg: number; toDeg: number }
   | { type: 'streamNear'; distM: number; bearingDeg: number }

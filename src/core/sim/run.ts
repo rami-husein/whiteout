@@ -4,9 +4,13 @@
 import type { Fix, Sim, SimEvent, SimInput, SimView } from '../../contracts/sim';
 import type { Surface, Vec2, World } from '../../contracts/world';
 import {
+  ASCENT_EFFORT_M,
   BASE_DOUBLE_PACE_M,
   BLOCKED_EVENT_MIN_INTERVAL_S,
   CELL_M,
+  CHIME_BUNDLE,
+  CHIME_EVERY_DOUBLE_PACES,
+  CHIME_TRUE_EVERY_M,
   EYE_HEIGHT_M,
   EYE_SMOOTH_TAU_S,
   GRID_N,
@@ -23,6 +27,7 @@ import { heightAt, idx } from '../hf';
 import { clamp, wrapDeg } from '../math';
 import { TrackRecorder } from '../score/record';
 import { createCompass, stepCompass, type CompassState } from './compass';
+import { effortForFatigue, fatigueFromEffort } from './fatigue';
 import {
   attemptMove,
   directionFactor,
@@ -32,18 +37,22 @@ import {
   slopeFactor,
   type BlockReason,
 } from './move';
+import { strideM, surfaceSpeedFactor } from './stride';
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 const PITCH_LIMIT_RAD = PITCH_LIMIT_DEG * DEG_TO_RAD;
-const STEP_LEN_M = BASE_DOUBLE_PACE_M / 2;
 const FNV_OFFSET_BASIS = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 const EMPTY_FIXES: readonly Fix[] = [];
 
+export type ChimeMode = 'nominal' | 'true' | 'off';
+
 export interface SimOptions {
   startPos?: Vec2;
   startYawDeg?: number;
+  chimeMode?: ChimeMode;
+  bundleKm?: boolean;
 }
 
 export interface SimDebug {
@@ -115,7 +124,12 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
   const compass: CompassState = createCompass(wrapDeg(yawRad * RAD_TO_DEG));
   let tS = 0;
   let lastBlockedTS = -1;
-  let fatigueDebug: number | null = null;
+  const chimeMode: ChimeMode = opts.chimeMode ?? 'nominal';
+  const bundleKm = opts.bundleKm ?? true;
+  let effortM = 0;
+  let doublePaces = 0;
+  let pathM = 0;
+  let nextTrueChimeIndex = 1;
   let visibilityDebugM: number | null = null;
   let mapOpen = false;
   let moving = false;
@@ -169,14 +183,22 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       let speedMps = 0;
       let blockedReason: BlockReason | null = null;
 
+      const surfaceUnderfoot = surfaceAt(world, posE, posN);
+      let hBefore = 0;
+
       if (!targetStop) {
         const local = normalizeLocal(f, s);
         if (local.f !== 0 || local.s !== 0) {
           const factor = directionFactor(local.f, local.s);
           const dir = directionFromLocal(yawRad, local.f, local.s);
           gradient = directionalGradient(world.hf, posE, posN, dir.e, dir.n);
-          speedMps = WALK_SPEED_MPS * factor * slopeFactor(gradient);
+          speedMps =
+            WALK_SPEED_MPS *
+            factor *
+            slopeFactor(gradient) *
+            surfaceSpeedFactor(surfaceUnderfoot);
           const distM = speedMps * dt;
+          hBefore = heightAt(world.hf, posE, posN);
           const attempt = attemptMove(world, { e: posE, n: posN }, dir.e * distM, dir.n * distM);
           if (attempt.movedM > 0) {
             posE = attempt.pos.e;
@@ -196,20 +218,55 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       }
 
       if (movedM > 0) {
+        const dh = heightAt(world.hf, posE, posN) - hBefore;
+        effortM += movedM + ASCENT_EFFORT_M * Math.max(0, dh);
+        pathM += movedM;
+        const fatigueNow = fatigueFromEffort(effortM);
+        const currentStrideM = strideM({
+          g: gradient,
+          surface: surfaceUnderfoot,
+          fatigue: fatigueNow,
+        });
+        const stepLenM = currentStrideM / 2;
         let prevFloor = Math.floor(stepPhase);
-        stepPhase += movedM / STEP_LEN_M;
+        stepPhase += movedM / stepLenM;
         const curFloor = Math.floor(stepPhase);
         while (curFloor > prevFloor) {
           events.push({
             type: 'step',
             foot,
-            surface: surfaceAt(world, posE, posN),
-            strideM: BASE_DOUBLE_PACE_M,
+            surface: surfaceUnderfoot,
+            strideM: currentStrideM,
             gradient,
             speedMps,
           });
+          if (foot === 'L') {
+            doublePaces += 1;
+            if (
+              chimeMode === 'nominal' &&
+              doublePaces % CHIME_EVERY_DOUBLE_PACES === 0
+            ) {
+              const index = doublePaces / CHIME_EVERY_DOUBLE_PACES;
+              events.push({
+                type: 'chime',
+                index,
+                triple: bundleKm && index % CHIME_BUNDLE === 0,
+              });
+            }
+          }
           foot = foot === 'L' ? 'R' : 'L';
           prevFloor++;
+        }
+        if (chimeMode === 'true') {
+          while (pathM >= nextTrueChimeIndex * CHIME_TRUE_EVERY_M) {
+            const index = nextTrueChimeIndex;
+            events.push({
+              type: 'chime',
+              index,
+              triple: bundleKm && index % CHIME_BUNDLE === 0,
+            });
+            nextTrueChimeIndex += 1;
+          }
         }
       }
 
@@ -246,9 +303,15 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       stepPhase,
       moving,
       mapOpen,
-      fatigue: fatigueDebug ?? 0,
+      fatigue: fatigueFromEffort(effortM),
       cold: 0,
       visibilityM,
+      // P3-T02 fills exposure and applies wind shifts.
+      exposure: 0,
+      windFromDeg: world.weather.windFromDeg,
+      doublePaces,
+      nominalM: doublePaces * BASE_DOUBLE_PACE_M,
+      pathM,
       glimpse: { g: 0, peakVisibilityM: visibilityM, windowAzDeg: 0, active: false },
       compass: {
         needleDeg: compass.needleDeg,
@@ -278,7 +341,12 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
         sighting: compass.sighting,
       },
       lastBlockedTS,
-      fatigueDebug,
+      effortM,
+      doublePaces,
+      pathM,
+      nextTrueChimeIndex,
+      chimeMode,
+      bundleKm,
       visibilityDebugM,
       mapOpen,
       moving,
@@ -310,7 +378,7 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       visibilityDebugM = m;
     },
     setFatigue(f: number): void {
-      fatigueDebug = f;
+      effortM = effortForFatigue(f);
     },
     setPitchDeg(deg: number): void {
       pitchRad = clamp(deg * DEG_TO_RAD, -PITCH_LIMIT_RAD, PITCH_LIMIT_RAD);

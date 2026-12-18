@@ -262,7 +262,7 @@ describe('look, pitch, steps and eye', () => {
     expect(sim.view().pitchRad).toBeCloseTo(-PITCH_LIMIT_DEG / RAD_TO_DEG, 6);
   });
 
-  it('walking 100 m on flat grass emits 130 alternating steps starting with L', () => {
+  it('walking 100 m on flat grass emits about 130 alternating steps starting with L', () => {
     const flat = flatWorld();
     const sim = createSim(flat, { startPos: { e: 1600, n: 1600 }, startYawDeg: 90 });
     const steps = Math.ceil((100 / 1.4) * 60);
@@ -275,14 +275,23 @@ describe('look, pitch, steps and eye', () => {
       (ev): ev is Extract<SimEvent, { type: 'step' }> => ev.type === 'step',
     );
     console.log(
-      `steps: moved=${(sim.view().pos.e - 1600).toFixed(3)} m count=${stepEvents.length}`,
+      `steps: moved=${(sim.view().pos.e - 1600).toFixed(3)} m count=${stepEvents.length} ` +
+        `fatigue=${sim.view().fatigue.toFixed(5)} lastStride=${stepEvents[stepEvents.length - 1].strideM.toFixed(6)}`,
     );
-    expect(Math.abs(stepEvents.length - 130)).toBeLessThanOrEqual(1);
+    // Fatigue shortens the stride slightly over 100 m, so a few more than 130 steps may fire.
+    expect(Math.abs(stepEvents.length - 130)).toBeLessThanOrEqual(2);
     expect(stepEvents[0].foot).toBe('L');
+    // Phase 3 stride at the start is the base double pace and decreases monotonically with fatigue.
+    expect(stepEvents[0].strideM).toBeCloseTo(BASE_DOUBLE_PACE_M, 3);
+    expect(stepEvents[stepEvents.length - 1].strideM).toBeLessThan(stepEvents[0].strideM);
     for (let k = 0; k < stepEvents.length; k++) {
       expect(stepEvents[k].foot).toBe(k % 2 === 0 ? 'L' : 'R');
       expect(stepEvents[k].surface).toBe(Surface.Grass);
-      expect(stepEvents[k].strideM).toBeCloseTo(BASE_DOUBLE_PACE_M, 10);
+      expect(stepEvents[k].strideM).toBeLessThanOrEqual(BASE_DOUBLE_PACE_M);
+      expect(stepEvents[k].speedMps).toBeCloseTo(1.4, 6);
+      if (k > 0) {
+        expect(stepEvents[k].strideM).toBeLessThanOrEqual(stepEvents[k - 1].strideM + 1e-12);
+      }
     }
   });
 
