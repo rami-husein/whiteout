@@ -1,0 +1,208 @@
+/* Compass HUD (TDD P1.6). Greys only, plus the muted rust north tip (HSL 10, 0.60, 0.45). */
+
+.compass {
+  --compass-ink: hsl(210 8% 94%);
+  --compass-ink-muted: hsl(210 8% 76%);
+  --compass-baseplate: hsl(210 12% 10% / 0.88);
+  --compass-baseplate-edge: hsl(210 8% 62% / 0.6);
+  --compass-card: hsl(210 10% 18% / 0.96);
+  --compass-card-edge: hsl(210 8% 42% / 0.9);
+  --compass-bezel: hsl(210 8% 55% / 0.95);
+  --compass-outline: hsl(210 12% 8%);
+  --compass-rust: hsl(10 60% 45%);
+
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  width: 140px;
+  height: 140px;
+  z-index: 20;
+  pointer-events: none;
+  user-select: none;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  transform: translateX(0);
+  transition:
+    width 150ms ease,
+    height 150ms ease,
+    left 150ms ease,
+    transform 150ms ease;
+}
+
+.compass--sighting {
+  left: 50%;
+  bottom: 24px;
+  width: 360px;
+  height: 360px;
+  transform: translateX(-50%);
+}
+
+.compass__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.compass__baseplate {
+  fill: var(--compass-baseplate);
+  stroke: var(--compass-baseplate-edge);
+  stroke-width: 1.2;
+}
+
+.compass__bezel-ring {
+  fill: none;
+  stroke: var(--compass-bezel);
+  stroke-width: 1.1;
+}
+
+.compass__bezel-marker {
+  fill: none;
+  stroke: var(--compass-ink);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+
+/* Alignment is a shape change, not colour alone: hollow marker fills in. */
+.compass--aligned .compass__bezel-marker {
+  fill: var(--compass-ink);
+  stroke-width: 2.6;
+}
+
+.compass__card-face {
+  fill: var(--compass-card);
+  stroke: var(--compass-card-edge);
+  stroke-width: 1;
+}
+
+.compass__tick {
+  stroke: var(--compass-ink-muted);
+  stroke-width: 0.8;
+  stroke-linecap: butt;
+}
+
+.compass__tick--major {
+  stroke: var(--compass-ink);
+  stroke-width: 1.25;
+}
+
+.compass__tick--cardinal {
+  stroke: var(--compass-ink);
+  stroke-width: 1.8;
+}
+
+.compass__cardinal {
+  fill: var(--compass-ink);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.compass__number {
+  fill: var(--compass-ink-muted);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.compass__north-tip {
+  fill: var(--compass-rust);
+  stroke: var(--compass-outline);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.compass__lubber {
+  stroke: var(--compass-ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.compass__readout {
+  visibility: hidden;
+  fill: var(--compass-ink);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--compass-outline);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+}
+
+.compass--sighting .compass__readout {
+  visibility: visible;
+}
+
+/* High-contrast HUD option: full black/white, thicker strokes, outlined text. */
+.compass--high-contrast {
+  --compass-ink: #ffffff;
+  --compass-ink-muted: #ffffff;
+  --compass-baseplate: hsl(0 0% 0% / 0.96);
+  --compass-baseplate-edge: #ffffff;
+  --compass-card: #0a0a0a;
+  --compass-card-edge: #ffffff;
+  --compass-bezel: #ffffff;
+  --compass-outline: #000000;
+}
+
+.compass--high-contrast .compass__baseplate {
+  stroke-width: 2.4;
+}
+
+.compass--high-contrast .compass__bezel-ring {
+  stroke-width: 2;
+}
+
+.compass--high-contrast .compass__bezel-marker {
+  stroke-width: 3.4;
+}
+
+.compass--high-contrast .compass__card-face {
+  stroke-width: 2;
+}
+
+.compass--high-contrast .compass__tick {
+  stroke-width: 1.4;
+}
+
+.compass--high-contrast .compass__tick--major {
+  stroke-width: 2;
+}
+
+.compass--high-contrast .compass__tick--cardinal {
+  stroke-width: 2.8;
+}
+
+.compass--high-contrast .compass__lubber {
+  stroke-width: 3.6;
+}
+
+.compass--high-contrast .compass__cardinal,
+.compass--high-contrast .compass__number {
+  fill: #ffffff;
+  paint-order: stroke;
+  stroke: #000000;
+  stroke-linejoin: round;
+}
+
+.compass--high-contrast .compass__cardinal {
+  stroke-width: 2.5px;
+}
+
+.compass--high-contrast .compass__number {
+  stroke-width: 2px;
+}
+
+.compass--high-contrast .compass__north-tip {
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+
+.compass--high-contrast .compass__readout {
+  stroke-width: 3.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compass {
+    transition: none;
+  }
+}
