@@ -8,21 +8,21 @@ export const GRID_N = 801; // cells per side, Fixed
 export const HF_OFFSET_M = 64; // m, Fixed
 export const HF_UNIT_M = 1 / 16; // m, Fixed
 export const SEA_LEVEL_M = 0; // m, Fixed
-export const AM = 260; // terrain amplitude m, Tunable
-export const AR = 110; // terrain amplitude m, Tunable
-export const AH = 16; // terrain amplitude m, Tunable
+export const AM = 480; // terrain amplitude m, Tunable
+export const AR = 340; // terrain amplitude m, Tunable
+export const AH = 8; // terrain amplitude m, Tunable
 
 // --- Phase 1: terrain recipe (TDD P1.1) ---
 export const TERRAIN_WARP_M = 60; // m, Tunable
-export const TERRAIN_WARP_SCALE_M = 700; // m, Tunable
-export const TERRAIN_MASS_SCALE_M = 1400; // m, Tunable
-export const TERRAIN_RIDGE_SCALE_M = 650; // m, Tunable
-export const TERRAIN_HILLS_SCALE_M = 220; // m, Tunable
+export const TERRAIN_WARP_SCALE_M = 1400; // m, Tunable
+export const TERRAIN_MASS_SCALE_M = 2800; // m, Tunable
+export const TERRAIN_RIDGE_SCALE_M = 2800; // m, Tunable
+export const TERRAIN_HILLS_SCALE_M = 900; // m, Tunable
 export const TERRAIN_COAST_SCALE_M = 900; // m, Tunable
 export const TERRAIN_BASE_M = 40; // m, Tunable
-export const TERRAIN_COAST_NOISE = 0.22; // fraction, Tunable
-export const TERRAIN_MASK_EDGE0 = 0.55; // radial fraction, Tunable
-export const TERRAIN_MASK_EDGE1 = 0.98; // radial fraction, Tunable
+export const TERRAIN_COAST_NOISE = 0.06; // fraction, Tunable
+export const TERRAIN_MASK_EDGE0 = -0.19; // radial fraction, Tunable
+export const TERRAIN_MASK_EDGE1 = 1.01; // radial fraction, Tunable
 export const TERRAIN_SEABED_M = 14; // m, Tunable
 
 // --- Phase 1: basic surfaces (TDD P1.2) ---
