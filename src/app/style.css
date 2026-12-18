@@ -1,0 +1,107 @@
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: hsl(205, 7%, 74%);
+  color: #1d2226;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.view-canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  background: hsl(205, 7%, 74%);
+}
+
+#hud {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  font-size: 16px;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  font-size: 18px;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem;
+  text-align: center;
+  pointer-events: auto;
+}
+
+#title {
+  background: hsl(205, 7%, 74%);
+}
+
+#pause {
+  background: hsla(205, 7%, 74%, 0.9);
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(3rem, 10vw, 6rem);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  line-height: 1.05;
+}
+
+h2 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+  max-width: 34rem;
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+button {
+  font: inherit;
+  font-size: 1.125rem;
+  padding: 0.7rem 1.8rem;
+  border: 1px solid #1d2226;
+  border-radius: 4px;
+  background: #f4f5f7;
+  color: #1d2226;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #ffffff;
+}
+
+button:focus-visible {
+  outline: 3px solid #b45a3c;
+  outline-offset: 2px;
+}

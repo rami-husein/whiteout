@@ -3,6 +3,7 @@
 import type { World } from '../contracts/world';
 import type { WorldOptions } from '../core/worldgen/draft';
 import { generateWorld } from '../core/worldgen/index';
+import { syntheticWorldForKey } from '../core/worldgen/synthetic';
 
 export type WorldSource = 'worker' | 'main';
 
@@ -96,6 +97,14 @@ export async function loadWorldMainThread(seedKey: string, opts?: WorldOptions):
 }
 
 export function loadWorld(seedKey: string, opts?: WorldOptions): Promise<World> {
+  if (seedKey.startsWith('synthetic:')) {
+    const synthetic = syntheticWorldForKey(seedKey);
+    if (synthetic === null) {
+      return Promise.reject(new Error(`Unknown synthetic seed: ${seedKey}`));
+    }
+    reportSource('main');
+    return Promise.resolve(synthetic);
+  }
   const w = getWorker();
   if (w === null) {
     return loadWorldMainThread(seedKey, opts);

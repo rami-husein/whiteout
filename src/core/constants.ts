@@ -164,3 +164,13 @@ export const WALK_TARGET_TURN_DEG_PER_S = 180; // deg/s, Tunable (TDD P1.5)
 export const WALK_TARGET_ARRIVE_M = 1.5; // m, Tunable (TDD P1.5)
 export const EYE_SMOOTH_TAU_S = 0.1; // s, Tunable (TDD P1.5)
 export const BLOCKED_EVENT_MIN_INTERVAL_S = 1; // s, Fixed (TDD P1.5: blocked at most once per second)
+
+// --- Phase 1: input / camera rig / loop / app shell (P1-T10, P1-T13, TDD P1.5-P1.7) ---
+export const MOUSE_RAD_PER_PX = 0.0022; // rad per px, Tunable (look sensitivity at sensitivity 1)
+export const SIGHT_SENSITIVITY_FACTOR = 0.5; // dimensionless, Fixed (TDD P1.6: sensitivity halves while sighting)
+export const BEZEL_REPEAT_HZ = 10; // repeats/s, Fixed (TDD P1.6: held bezel keys)
+export const CLICK_DRAG_THRESHOLD_PX = 4; // px, Fixed (click vs drag-look threshold)
+export const HEAD_BOB_M = 0.025; // m peak, Fixed (TDD P1.5)
+export const SIGHT_FOV_TRANSITION_S = 0.25; // s, Fixed (TDD P1.6: FOV 70 -> 45)
+export const MAX_STEPS_PER_FRAME = 5; // count, Fixed (TDD 1.7)
+export const MAX_FRAME_DT_S = 0.25; // s, Fixed (cap one real frame dt)

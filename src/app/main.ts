@@ -1,23 +1,469 @@
-import { worldHashes } from '../core/worldgen/hash';
+// WHITEOUT app shell: title, run wiring, pause, resizing and debug API (TDD 1.7, P1.7).
+
+import * as THREE from 'three';
+import './style.css';
+
+import type { SimEvent, SimInput, SimView } from '../contracts/sim';
+import type { World } from '../contracts/world';
+import {
+  BEZEL_FAST_STEP_DEG,
+  BEZEL_REPEAT_HZ,
+  BEZEL_STEP_DEG,
+  CLICK_DRAG_THRESHOLD_PX,
+  FOV_DEG,
+  MOUSE_RAD_PER_PX,
+  SIGHT_SENSITIVITY_FACTOR,
+  SIM_DT_S,
+} from '../core/constants';
+import { createSim } from '../core/sim/run';
+import { CameraRig } from '../render/camera';
+import { createTerrainScene, type TerrainScene } from '../render/scene';
+import { isDebugEnabled } from '../platform/debug';
+import { InputController, type InputTuning } from '../platform/input';
+import { copySimView, createDebugApi, type DebugHost } from './debugApi';
+import { Loop } from './loop';
+import { StateMachine } from './states';
 import { loadWorld } from './worldClient';
 
-declare global {
-  interface Window {
-    __whiteout?: Record<string, unknown>;
+const SUBTITLE = 'Cross the island by map, compass and pace.';
+const MAX_SEED_CHARS = 40;
+const MISSING_WEBGL2 = 'WHITEOUT needs WebGL2.';
+
+const INPUT_TUNING: InputTuning = {
+  mouseRadPerPx: MOUSE_RAD_PER_PX,
+  sightSensitivityFactor: SIGHT_SENSITIVITY_FACTOR,
+  bezelStepDeg: BEZEL_STEP_DEG,
+  bezelFastStepDeg: BEZEL_FAST_STEP_DEG,
+  bezelRepeatHz: BEZEL_REPEAT_HZ,
+  clickDragThresholdPx: CLICK_DRAG_THRESHOLD_PX,
+};
+
+const ZERO_INPUT: SimInput = {
+  dtS: SIM_DT_S,
+  moveFwd: 0,
+  moveStrafe: 0,
+  yawDeltaRad: 0,
+  pitchDeltaRad: 0,
+  sight: false,
+  bezelDeltaDeg: 0,
+  mapOpen: false,
+  walkTarget: null,
+  placeFix: null,
+  undoFix: false,
+};
+
+type RunSim = ReturnType<typeof createSim>;
+
+interface ActiveRun {
+  world: World;
+  sim: RunSim;
+  renderer: THREE.WebGLRenderer;
+  terrain: TerrainScene;
+  input: InputController;
+  rig: CameraRig;
+  prevView: SimView;
+  curView: SimView;
+  lastEvents: SimEvent[];
+  lastAlpha: number;
+  framesRendered: number;
+  onResize: () => void;
+  loop: Loop;
+}
+
+function sanitizeSeed(raw: string | null): string {
+  if (raw === null) return '';
+  if (raw.length < 1 || raw.length > MAX_SEED_CHARS) return '';
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) return '';
+  }
+  return raw;
+}
+
+function checkWebGL2(): boolean {
+  try {
+    if (typeof WebGL2RenderingContext === 'undefined') return false;
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2');
+    if (gl === null) return false;
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose !== null) lose.loseContext();
+    return true;
+  } catch {
+    return false;
   }
 }
 
-const app = document.getElementById('app');
-if (!app) {
+const appEl = document.getElementById('app');
+if (appEl === null) {
   throw new Error('Missing #app element');
 }
+
+const canvas = document.createElement('canvas');
+canvas.id = 'view';
+canvas.className = 'view-canvas';
+canvas.style.display = 'none';
+document.body.prepend(canvas);
+
+const title = document.createElement('div');
+title.id = 'title';
+title.className = 'overlay';
 const heading = document.createElement('h1');
 heading.textContent = 'WHITEOUT';
-app.append(heading);
+const subtitle = document.createElement('p');
+subtitle.id = 'subtitle';
+subtitle.textContent = SUBTITLE;
+const generating = document.createElement('p');
+generating.id = 'generating';
+generating.textContent = 'Generating island…';
+generating.hidden = true;
+const startButton = document.createElement('button');
+startButton.id = 'start';
+startButton.type = 'button';
+startButton.textContent = 'Start';
+title.append(heading, subtitle, generating, startButton);
+appEl.append(title);
 
-if (new URLSearchParams(location.search).get('debug') === '1' || import.meta.env.MODE === 'test') {
-  window.__whiteout = {
-    ...(window.__whiteout ?? {}),
-    worldHashes: async (seed: string) => worldHashes(await loadWorld(seed)),
+const pauseOverlay = document.createElement('div');
+pauseOverlay.id = 'pause';
+pauseOverlay.className = 'overlay';
+pauseOverlay.hidden = true;
+const pauseHeading = document.createElement('h2');
+pauseHeading.textContent = 'Paused';
+const resumeButton = document.createElement('button');
+resumeButton.id = 'resume';
+resumeButton.type = 'button';
+resumeButton.textContent = 'Resume';
+const quitButton = document.createElement('button');
+quitButton.id = 'quit';
+quitButton.type = 'button';
+quitButton.textContent = 'Quit to title';
+pauseOverlay.append(pauseHeading, resumeButton, quitButton);
+appEl.append(pauseOverlay);
+
+const reducedMotionQuery =
+  typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+function prefersReducedMotion(): boolean {
+  return reducedMotionQuery?.matches ?? false;
+}
+
+function showMissingWebGL2(): void {
+  subtitle.textContent = MISSING_WEBGL2;
+  generating.hidden = true;
+  startButton.hidden = true;
+  title.hidden = false;
+  canvas.style.display = 'none';
+}
+
+let webgl2Ok = checkWebGL2();
+if (!webgl2Ok) {
+  showMissingWebGL2();
+}
+
+const states = new StateMachine();
+states.transition('title');
+
+const urlParams = new URLSearchParams(location.search);
+const urlSeed = sanitizeSeed(urlParams.get('seed'));
+// Daily seeds arrive in Phase 7; 'alpha' is the Phase 1 stand-in.
+let pendingSeed = urlSeed !== '' ? urlSeed : 'alpha';
+
+let active: ActiveRun | null = null;
+let lastEvents: SimEvent[] = [];
+let holdOverride: Partial<SimInput> | null = null;
+let startSeq = 0;
+
+function stepRun(run: ActiveRun): void {
+  const sampled = run.input.sample(SIM_DT_S, { sensitivity: 1, invertY: false });
+  const inputForStep: SimInput =
+    holdOverride !== null ? { ...sampled, ...holdOverride } : sampled;
+  run.prevView = run.curView;
+  run.lastEvents = run.sim.step(inputForStep);
+  lastEvents = run.lastEvents;
+  run.curView = copySimView(run.sim.view());
+}
+
+function renderFrame(run: ActiveRun, alpha: number, frameDtS: number): void {
+  if (active !== run) return;
+  run.lastAlpha = alpha;
+  const view = run.curView;
+  run.terrain.chunks.update(view.pos.e, view.pos.n, view.visibilityM);
+  run.terrain.fog.setVisibility(view.visibilityM);
+  run.rig.apply(run.prevView, run.curView, alpha, {
+    reducedMotion: prefersReducedMotion(),
+    fovDeg: FOV_DEG,
+    dtS: frameDtS,
+  });
+  run.renderer.render(run.terrain.scene, run.terrain.camera);
+  run.framesRendered++;
+}
+
+function applyResize(run: ActiveRun): void {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  run.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  run.renderer.setSize(width, height);
+  run.terrain.camera.aspect = width / Math.max(1, height);
+  run.terrain.camera.updateProjectionMatrix();
+}
+
+function teardownRun(): void {
+  if (active === null) return;
+  const run = active;
+  active = null;
+  run.loop.stop();
+  run.input.detach();
+  window.removeEventListener('resize', run.onResize);
+
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  run.terrain.scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.geometry) geometries.add(mesh.geometry);
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of mats) {
+      if (mat) materials.add(mat);
+    }
+  });
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of materials) material.dispose();
+  run.renderer.dispose();
+  canvas.style.display = 'none';
+}
+
+function pauseRun(): void {
+  if (states.state !== 'run' || states.paused) return;
+  states.setPaused(true);
+  pauseOverlay.hidden = false;
+  if (active !== null) {
+    active.loop.paused = true;
+    if (document.pointerLockElement === canvas && typeof document.exitPointerLock === 'function') {
+      try {
+        document.exitPointerLock();
+      } catch {
+        // ignore: lock already lost
+      }
+    }
+  }
+}
+
+function resumeRun(): void {
+  if (states.state !== 'run' || !states.paused) return;
+  states.setPaused(false);
+  pauseOverlay.hidden = true;
+  if (active !== null) {
+    active.loop.paused = false;
+    active.input.requestLock();
+  }
+}
+
+function quitToTitle(): void {
+  if (states.state !== 'run') return;
+  states.transition('title');
+  pauseOverlay.hidden = true;
+  teardownRun();
+  title.hidden = false;
+  generating.hidden = true;
+  startButton.hidden = false;
+  subtitle.textContent = SUBTITLE;
+}
+
+async function startRun(): Promise<void> {
+  const seq = ++startSeq;
+  if (active !== null) {
+    teardownRun();
+  }
+  if (states.state === 'run' || states.state === 'briefing') {
+    states.transition('title');
+  }
+  if (states.state === 'boot') {
+    states.transition('title');
+  }
+  if (!webgl2Ok) {
+    webgl2Ok = checkWebGL2();
+  }
+  if (!webgl2Ok) {
+    showMissingWebGL2();
+    return;
+  }
+  if (states.state !== 'title') {
+    return;
+  }
+
+  const seedKey = pendingSeed;
+  title.hidden = false;
+  subtitle.textContent = SUBTITLE;
+  startButton.hidden = true;
+  generating.hidden = false;
+  pauseOverlay.hidden = true;
+  canvas.style.display = 'none';
+
+  let world: World;
+  try {
+    world = await loadWorld(seedKey);
+  } catch {
+    if (seq !== startSeq) return;
+    generating.hidden = true;
+    subtitle.textContent = 'Could not generate the island. Check the seed and reload.';
+    startButton.hidden = false;
+    return;
+  }
+  if (seq !== startSeq) return;
+
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      preserveDrawingBuffer: isDebugEnabled(),
+    });
+  } catch {
+    if (seq === startSeq) showMissingWebGL2();
+    return;
+  }
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+
+  canvas.style.display = 'block';
+  const terrain = createTerrainScene(world, canvas);
+  const sim = createSim(world);
+  const input = new InputController(canvas, INPUT_TUNING);
+  input.onPause = pauseRun;
+  const rig = new CameraRig(terrain.camera);
+
+  let runRef: ActiveRun | null = null;
+  const onResize = (): void => {
+    const run = runRef;
+    if (run === null || active !== run) return;
+    applyResize(run);
+    renderFrame(run, run.lastAlpha, 0);
   };
+  const loop = new Loop(
+    () => {
+      if (runRef !== null) stepRun(runRef);
+    },
+    (alpha, frameDtS) => {
+      if (runRef !== null) renderFrame(runRef, alpha, frameDtS);
+    },
+  );
+  const initialView = copySimView(sim.view());
+  const run: ActiveRun = {
+    world,
+    sim,
+    renderer,
+    terrain,
+    input,
+    rig,
+    prevView: initialView,
+    curView: copySimView(sim.view()),
+    lastEvents: [],
+    lastAlpha: 0,
+    framesRendered: 0,
+    onResize,
+    loop,
+  };
+  runRef = run;
+  active = run;
+  window.addEventListener('resize', onResize);
+  input.attach();
+
+  states.transition('run');
+  title.hidden = true;
+  generating.hidden = true;
+  renderFrame(run, 0, 0);
+  run.loop.start();
+}
+
+function debugTeleport(e: number, n: number, yawDeg: number): void {
+  const run = active;
+  if (run === null) return;
+  run.sim.teleport(e, n, yawDeg);
+  const view = copySimView(run.sim.view());
+  run.prevView = view;
+  run.curView = copySimView(run.sim.view());
+  run.terrain.chunks.update(view.pos.e, view.pos.n, view.visibilityM);
+  run.terrain.chunks.buildAllVisibleNow();
+  run.terrain.fog.setVisibility(view.visibilityM);
+  renderFrame(run, 0, 0);
+}
+
+function debugAdvance(seconds: number): void {
+  const run = active;
+  if (run === null) return;
+  const steps = Math.max(0, Math.round(seconds * 60));
+  for (let i = 0; i < steps; i++) {
+    run.prevView = run.curView;
+    run.lastEvents = run.sim.step(ZERO_INPUT);
+    lastEvents = run.lastEvents;
+    run.curView = copySimView(run.sim.view());
+  }
+  const view = copySimView(run.sim.view());
+  run.prevView = view;
+  run.curView = copySimView(run.sim.view());
+  run.terrain.chunks.update(view.pos.e, view.pos.n, view.visibilityM);
+  run.terrain.fog.setVisibility(view.visibilityM);
+  renderFrame(run, 0, 0);
+}
+
+function debugSetFatigue(f: number): void {
+  const run = active;
+  if (run === null) return;
+  run.sim.setFatigue(f);
+  const view = copySimView(run.sim.view());
+  run.prevView = view;
+  run.curView = copySimView(run.sim.view());
+}
+
+function debugSetVisibility(m: number): void {
+  const run = active;
+  if (run === null) return;
+  run.sim.setVisibility(m);
+  const view = copySimView(run.sim.view());
+  run.prevView = view;
+  run.curView = copySimView(run.sim.view());
+  run.terrain.chunks.update(view.pos.e, view.pos.n, view.visibilityM);
+  run.terrain.chunks.buildAllVisibleNow();
+  run.terrain.fog.setVisibility(view.visibilityM);
+  renderFrame(run, 0, 0);
+}
+
+startButton.addEventListener('click', () => {
+  // P3-T04: unlock/start the Web Audio engine on this user gesture.
+  void startRun();
+});
+resumeButton.addEventListener('click', resumeRun);
+quitButton.addEventListener('click', quitToTitle);
+
+const debugHost: DebugHost = {
+  getSim: () => active?.sim ?? null,
+  getWorld: () => active?.world ?? null,
+  getRenderer: () => active?.renderer ?? null,
+  getChunks: () => active?.terrain.chunks ?? null,
+  getCanvas: () => canvas,
+  teleport: debugTeleport,
+  advance: debugAdvance,
+  setFatigue: debugSetFatigue,
+  setVisibility: debugSetVisibility,
+  setSeed: (key: string) => {
+    const clean = sanitizeSeed(key);
+    if (clean !== '') pendingSeed = clean;
+  },
+  startRun,
+  renderNow: () => {
+    if (active !== null) renderFrame(active, active.lastAlpha, 0);
+  },
+  getHold: () => holdOverride,
+  setHold: (partial: Partial<SimInput> | null) => {
+    holdOverride = partial === null ? null : { ...partial };
+  },
+  getLastEvents: () => lastEvents,
+};
+
+if (isDebugEnabled()) {
+  window.__whiteout = createDebugApi(debugHost);
 }
