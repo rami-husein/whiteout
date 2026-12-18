@@ -146,3 +146,21 @@ export const DAY_ONE_UTC = '2027-01-01'; // ISO date, Open (Appendix D)
 export const AQ_LOWER_MS = 22; // ms (p95 frame time), Tunable
 export const AQ_RAISE_MS = 12; // ms (p95 frame time), Tunable
 export const AQ_RAISE_AFTER_S = 15; // s, Tunable
+
+// --- Phase 1: render meshing (TDD P1.3) ---
+export const SKIRT_M = 8; // m, Fixed (TDD P1.3)
+export const CHUNKS_PER_SIDE = 25; // chunks per side, Fixed (3200 m / 128 m)
+export const CHUNK_CACHE_MAX = 400; // geometries, Fixed (TDD P1.3)
+export const CHUNK_BUILD_BUDGET = 2; // chunk geometries per frame, Fixed (TDD P1.3)
+export const TERRAIN_JITTER = 0.04; // fraction of vertex lightness, Fixed (TDD P1.3)
+
+// --- Phase 1: sim controller / recorder (P1-T09, P1-T14, TDD P1.5) ---
+export const SIM_DT_S = 1 / 60; // s, Fixed (60 Hz fixed sim step, TDD 1.7)
+export const SPAWN_OFFSET_M = 4; // m, Fixed (player starts 4 m from the start cairn)
+export const SLOPE_LOOKAHEAD_M = 1.5; // m, Fixed (TDD P1.5)
+export const DOWNHILL_SPEED_GAIN = 0.5; // dimensionless, Tunable (TDD P1.5)
+export const DOWNHILL_SPEED_MAX_G = 0.2; // gradient (rise/run), Tunable (TDD P1.5)
+export const WALK_TARGET_TURN_DEG_PER_S = 180; // deg/s, Tunable (TDD P1.5)
+export const WALK_TARGET_ARRIVE_M = 1.5; // m, Tunable (TDD P1.5)
+export const EYE_SMOOTH_TAU_S = 0.1; // s, Tunable (TDD P1.5)
+export const BLOCKED_EVENT_MIN_INTERVAL_S = 1; // s, Fixed (TDD P1.5: blocked at most once per second)
