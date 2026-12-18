@@ -3,6 +3,7 @@
 // heights are integer 1/16 m units and every tie breaks by cell index.
 
 import { HF_OFFSET_M, HF_UNIT_M, SEA_LEVEL_M } from '../constants';
+import { hash32 } from '../math';
 import { MinHeap } from './heap';
 
 /** Heightfield data value for height 0 m (data = (hM + offset) / unit). */
@@ -71,8 +72,13 @@ export interface FloodResult {
  * is a routing surface only; the input heights are not modified. Also records
  * each cell's discovery parent and the full heap pop order (ADR 0010).
  */
-export function priorityFloodWithParents(heights: Int32Array, n: number): FloodResult {
+export function priorityFloodWithParents(
+  heights: Int32Array,
+  n: number,
+  fillJitterUnits = 0,
+): FloodResult {
   const total = n * n;
+  const jitterSpan = fillJitterUnits + 1;
   const filled = new Int32Array(total);
   const parent = new Int32Array(total).fill(-1);
   const popOrder = new Int32Array(total);
@@ -116,7 +122,8 @@ export function priorityFloodWithParents(heights: Int32Array, n: number): FloodR
       visited[nb] = 1;
       parent[nb] = cell;
       const raw = heights[nb] as number;
-      const raised = spill + MAX_FILL_RAISE;
+      const jitter = fillJitterUnits > 0 ? hash32(nb) % jitterSpan : 0;
+      const raised = spill + MAX_FILL_RAISE + jitter;
       const f = raw > raised ? raw : raised;
       filled[nb] = f;
       heap.push(f, nb);

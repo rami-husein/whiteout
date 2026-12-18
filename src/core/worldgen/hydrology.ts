@@ -5,6 +5,7 @@
 import type { Polyline } from '../../contracts/world';
 import {
   CELL_M,
+  FILL_JITTER_UNITS,
   HF_OFFSET_M,
   HF_UNIT_M,
   HYDRO_ROUTE_JITTER_UNITS,
@@ -237,7 +238,7 @@ export function hydrologyStage(d: WorldDraft, rng: Rng, opts: WorldOptions): Wor
       routed[cell] = jh <= SEA_LEVEL_DATA ? SEA_LEVEL_DATA + 1 : jh;
     }
   }
-  const flood = priorityFloodWithParents(routed, n);
+  const flood = priorityFloodWithParents(routed, n, FILL_JITTER_UNITS);
   const filled = flood.filled;
   // Cells raised by the flood route to the neighbour from which the flood
   // reached them, producing tree-like channels through filled flats instead of
