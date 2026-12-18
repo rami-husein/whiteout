@@ -19,3 +19,5 @@
 - P3-T01 373356b stride/fatigue/chime
 - P3-T01 ADR 0009 chime event carries triple flag
 - P2-T05 4868c9b contours
+- P2-T06 9f99973 hillshade bitmap (1600x1600, 2 m/px, worker `withHillshade`, `loadWorldWithHillshade`)
+- P2-T09 9f99973 ruler measure and 500 m grid reference (P2-A5)
