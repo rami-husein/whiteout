@@ -16,7 +16,16 @@ import {
   type RenderFootstepsOptions,
   type RenderMixOptions,
 } from '../audio/offline';
-import { loadWorld } from './worldClient';
+import type { LabelBox } from '../ui/map/labels';
+import type { MapData } from '../ui/map/mapData';
+import {
+  createMapRenderer,
+  type MapOverlay,
+  type MapRenderer,
+  type MapView,
+  type RenderStats,
+} from '../ui/map/renderer';
+import { loadMapWorld, loadWorld } from './worldClient';
 
 export interface WorldSummary {
   seedKey: string;
@@ -46,10 +55,24 @@ export interface AudioTestApi {
   liveNodesAfterWalk(opts?: LiveNodesOptions): number;
 }
 
+export interface MapTestLabels {
+  boxes: LabelBox[];
+  summitNames: string[];
+  hutNames: string[];
+}
+
+export interface MapTestApi {
+  open(seedKey: string, view?: Partial<MapView>): Promise<RenderStats>;
+  renderHash(): Promise<string>;
+  labels(): MapTestLabels;
+  timeRender(n?: number): number;
+}
+
 export interface WhiteoutDebugApi {
   worldHashes(seed: string): Promise<WorldHashes>;
   lastWorldSource?: 'worker' | 'main';
   audioTest: AudioTestApi;
+  mapTest: MapTestApi;
   getView(): SimView | null;
   getWorldSummary(): WorldSummary | null;
   teleport(e: number, n: number, yawDeg: number): void;
@@ -224,6 +247,119 @@ export function countDarkPixelsOfBox(
   return dark;
 }
 
+function createMapTestApi(): MapTestApi {
+  let canvas: HTMLCanvasElement | null = null;
+  let ctx: CanvasRenderingContext2D | null = null;
+  let renderer: MapRenderer | null = null;
+  let mapData: MapData | null = null;
+  let mapView: MapView | null = null;
+  let mapOverlay: MapOverlay | null = null;
+  let currentSeed: string | null = null;
+
+  const DEFAULT_VIEW: MapView = {
+    centerE: 1600,
+    centerN: 1600,
+    pxPerM: 1,
+    widthPx: 1920,
+    heightPx: 1080,
+    dpr: 1,
+  };
+
+  return {
+    open: async (seedKey, viewOverride) => {
+      const nextView: MapView = { ...DEFAULT_VIEW, ...(viewOverride ?? {}) };
+      if (currentSeed !== seedKey || mapData === null || renderer === null) {
+        const loaded = await loadMapWorld(seedKey);
+        mapData = loaded;
+        renderer = createMapRenderer(loaded);
+        currentSeed = seedKey;
+      }
+      mapView = nextView;
+      mapOverlay = {
+        fixes: [],
+        ruler: null,
+        destinationHutId: mapData.world.hut.id,
+        showLegend: true,
+      };
+      if (canvas === null) {
+        const el = document.createElement('canvas');
+        el.id = 'map-test-canvas';
+        el.style.position = 'fixed';
+        el.style.left = '0';
+        el.style.top = '0';
+        el.style.zIndex = '1000';
+        el.style.display = 'block';
+        document.body.append(el);
+        canvas = el;
+      }
+      const dpr = nextView.dpr > 0 ? nextView.dpr : 1;
+      const backingW = Math.max(1, Math.round(nextView.widthPx * dpr));
+      const backingH = Math.max(1, Math.round(nextView.heightPx * dpr));
+      if (canvas.width !== backingW) canvas.width = backingW;
+      if (canvas.height !== backingH) canvas.height = backingH;
+      canvas.style.width = `${nextView.widthPx}px`;
+      canvas.style.height = `${nextView.heightPx}px`;
+      const context = canvas.getContext('2d');
+      if (context === null) {
+        throw new Error('mapTest.open: 2D context unavailable');
+      }
+      ctx = context;
+      return renderer.render(ctx, mapView, mapOverlay);
+    },
+    renderHash: async () => {
+      if (canvas === null || ctx === null) {
+        throw new Error('mapTest.renderHash: call open() first');
+      }
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const digest = await crypto.subtle.digest('SHA-256', image.data);
+      let hex = '';
+      const bytes = new Uint8Array(digest);
+      for (let i = 0; i < bytes.length; i++) {
+        hex += bytes[i].toString(16).padStart(2, '0');
+      }
+      return hex;
+    },
+    labels: () => {
+      if (renderer === null || mapData === null) {
+        return { boxes: [], summitNames: [], hutNames: [] };
+      }
+      return {
+        boxes: renderer.placedLabels(),
+        summitNames: mapData.world.features
+          .filter((f) => f.kind === 'summit')
+          .map((f) => f.name),
+        hutNames: mapData.world.huts.map((h) => h.name),
+      };
+    },
+    timeRender: (n = 20) => {
+      if (renderer === null || ctx === null || mapView === null || mapOverlay === null) {
+        throw new Error('mapTest.timeRender: call open() first');
+      }
+      const r = renderer;
+      const c = ctx;
+      const v = mapView;
+      const o = mapOverlay;
+      for (let i = 0; i < 3; i++) {
+        r.render(c, v, o);
+      }
+      const count = Math.max(1, Math.floor(n));
+      const times: number[] = [];
+      for (let i = 0; i < count; i++) {
+        const t0 = performance.now();
+        r.render(c, v, o);
+        // Force pending canvas rasterization so the timing includes the full
+        // redraw, not only command recording.
+        c.getImageData(0, 0, 1, 1);
+        const t1 = performance.now();
+        times.push(t1 - t0);
+      }
+      times.sort((a, b) => a - b);
+      const mid = Math.floor(times.length / 2);
+      return times.length % 2 === 1 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
+    },
+  };
+}
+
 export function createDebugApi(host: DebugHost): WhiteoutDebugApi {
   const api: WhiteoutDebugApi = {
     worldHashes: async (seed: string) => worldHashes(await loadWorld(seed)),
@@ -232,6 +368,7 @@ export function createDebugApi(host: DebugHost): WhiteoutDebugApi {
       renderMix: (opts) => renderMix(opts),
       liveNodesAfterWalk: (opts) => liveNodesAfterWalk(opts),
     },
+    mapTest: createMapTestApi(),
     getView: () => {
       const sim = host.getSim();
       return sim === null ? null : copySimView(sim.view());

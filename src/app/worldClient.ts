@@ -1,9 +1,11 @@
-// Worldgen worker client with main-thread fallback (TDD 1.1, P1-T06, P7.6).
+// Worldgen worker client with main-thread fallback (TDD 1.1, P1-T06, P2-T07, P7.6).
 
 import type { World } from '../contracts/world';
 import type { WorldOptions } from '../core/worldgen/draft';
+import { extractContours, type ContourSet } from '../core/map/contours';
 import { generateWorld } from '../core/worldgen/index';
 import { syntheticWorldForKey } from '../core/worldgen/synthetic';
+import type { MapData } from '../ui/map/mapData';
 import { computeHillshade } from '../ui/map/hillshade';
 
 export type WorldSource = 'worker' | 'main';
@@ -18,6 +20,7 @@ interface WorldgenRequest {
   seedKey: string;
   opts?: WorldOptions;
   withHillshade?: boolean;
+  withContours?: boolean;
 }
 
 interface WorldgenReply {
@@ -25,18 +28,21 @@ interface WorldgenReply {
   ok: boolean;
   world?: World;
   hillshade?: Uint8Array;
+  contours?: ContourSet;
   error?: string;
 }
 
 interface LoadedWorld {
   world: World;
   hillshade: Uint8Array | null;
+  contours: ContourSet | null;
 }
 
 interface PendingRequest {
   seedKey: string;
   opts: WorldOptions | undefined;
   withHillshade: boolean;
+  withContours: boolean;
   resolve: (result: LoadedWorld) => void;
   reject: (error: Error) => void;
 }
@@ -62,10 +68,12 @@ function handleBrokenWorker(w: Worker): void {
   const queued = Array.from(pending.values());
   pending.clear();
   for (const request of queued) {
-    loadWorldMainThreadFull(request.seedKey, request.opts, request.withHillshade).then(
-      request.resolve,
-      request.reject,
-    );
+    loadWorldMainThreadFull(
+      request.seedKey,
+      request.opts,
+      request.withHillshade,
+      request.withContours,
+    ).then(request.resolve, request.reject);
   }
 }
 
@@ -87,10 +95,13 @@ function getWorker(): Worker | null {
       pending.delete(reply.id);
       if (reply.ok && reply.world) {
         reportSource('worker');
+        const world = reply.world;
         const hillshade =
           reply.hillshade ??
-          (request.withHillshade ? computeHillshade(reply.world.hf) : null);
-        request.resolve({ world: reply.world, hillshade });
+          (request.withHillshade ? computeHillshade(world.hf) : null);
+        const contours =
+          reply.contours ?? (request.withContours ? extractContours(world.hf) : null);
+        request.resolve({ world, hillshade, contours });
       } else {
         request.reject(new Error(reply.error ?? 'worldgen worker failed'));
       }
@@ -120,17 +131,20 @@ async function loadWorldMainThreadFull(
   seedKey: string,
   opts: WorldOptions | undefined,
   withHillshade: boolean,
+  withContours: boolean,
 ): Promise<LoadedWorld> {
   const world = generateWorld(seedKey, opts);
   reportSource('main');
   const hillshade = withHillshade ? computeHillshade(world.hf) : null;
-  return { world, hillshade };
+  const contours = withContours ? extractContours(world.hf) : null;
+  return { world, hillshade, contours };
 }
 
 function loadWorldInternal(
   seedKey: string,
   opts: WorldOptions | undefined,
   withHillshade: boolean,
+  withContours: boolean,
 ): Promise<LoadedWorld> {
   if (seedKey.startsWith('synthetic:')) {
     const synthetic = syntheticWorldForKey(seedKey);
@@ -139,36 +153,46 @@ function loadWorldInternal(
     }
     reportSource('main');
     const hillshade = withHillshade ? computeHillshade(synthetic.hf) : null;
-    return Promise.resolve({ world: synthetic, hillshade });
+    const contours = withContours ? extractContours(synthetic.hf) : null;
+    return Promise.resolve({ world: synthetic, hillshade, contours });
   }
   const w = getWorker();
   if (w === null) {
-    return loadWorldMainThreadFull(seedKey, opts, withHillshade);
+    return loadWorldMainThreadFull(seedKey, opts, withHillshade, withContours);
   }
   return new Promise<LoadedWorld>((resolve, reject) => {
     const id = nextId++;
-    pending.set(id, { seedKey, opts, withHillshade, resolve, reject });
-    const request: WorldgenRequest = withHillshade ? { id, seedKey, opts, withHillshade } : { id, seedKey, opts };
+    pending.set(id, { seedKey, opts, withHillshade, withContours, resolve, reject });
+    const request: WorldgenRequest = { id, seedKey, opts };
+    if (withHillshade) request.withHillshade = true;
+    if (withContours) request.withContours = true;
     try {
       w.postMessage(request);
     } catch {
       pending.delete(id);
-      loadWorldMainThreadFull(seedKey, opts, withHillshade).then(resolve, reject);
+      loadWorldMainThreadFull(seedKey, opts, withHillshade, withContours).then(resolve, reject);
     }
   });
 }
 
 export function loadWorld(seedKey: string, opts?: WorldOptions): Promise<World> {
-  return loadWorldInternal(seedKey, opts, false).then((result) => result.world);
+  return loadWorldInternal(seedKey, opts, false, false).then((result) => result.world);
 }
 
 export async function loadWorldWithHillshade(
   seedKey: string,
   opts?: WorldOptions,
 ): Promise<WorldWithHillshade> {
-  const result = await loadWorldInternal(seedKey, opts, true);
+  const result = await loadWorldInternal(seedKey, opts, true, false);
   const hillshade = result.hillshade ?? computeHillshade(result.world.hf);
   return { world: result.world, hillshade };
+}
+
+export async function loadMapWorld(seedKey: string, opts?: WorldOptions): Promise<MapData> {
+  const result = await loadWorldInternal(seedKey, opts, true, true);
+  const hillshade = result.hillshade ?? computeHillshade(result.world.hf);
+  const contours = result.contours ?? extractContours(result.world.hf);
+  return { world: result.world, hillshade, contours };
 }
 
 export function resetWorldClientForTests(): void {
