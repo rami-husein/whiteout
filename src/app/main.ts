@@ -14,6 +14,8 @@ import {
   MAP_LOOK_DEG_PER_S,
   MOUSE_RAD_PER_PX,
   PICK_RANGE_FACTOR,
+  PLAYTEST_SEED,
+  PLAYTEST_TIMEOUT_S,
   SIGHT_SENSITIVITY_FACTOR,
   SIM_DT_S,
   STREAM_AUDIO_TIMEOUT_S,
@@ -39,12 +41,29 @@ import {
   type LumaStats,
 } from './debugApi';
 import { Loop } from './loop';
+import {
+  buildGitHash,
+  createPlaytestRecorder,
+  validatePlaytestLog,
+  type PlaytestLog,
+  type PlaytestLogAnswers,
+  type PlaytestRecorder,
+} from './playtest/log';
+import { computeRunResult } from './result';
 import { StateMachine } from './states';
+import { clock } from '../platform/clock';
 import { loadMapWorld } from './worldClient';
 
 const SUBTITLE = 'Cross the island by map, compass and pace.';
 const MAX_SEED_CHARS = 40;
 const MISSING_WEBGL2 = 'WHITEOUT needs WebGL2.';
+const PLAYTEST_BRIEFING =
+  'You are in fog. Press M for a map, hold C for the compass. Your pace is 65 double paces to 100 m on firm, level ground. The hut is marked on the map.';
+const PLAYTEST_QUESTIONS: readonly string[] = [
+  'Counting paces by ear felt like a chore (1) or a ritual (5)',
+  'I understood why I ended up where I did',
+  'I would play this again tomorrow',
+];
 
 const INPUT_TUNING: InputTuning = {
   mouseRadPerPx: MOUSE_RAD_PER_PX,
@@ -91,6 +110,7 @@ interface ActiveRun {
   compassEl: HTMLElement | null;
   sheet: MapSheet;
   beads: PaceBeads;
+  playtest: PlaytestRecorder | null;
   audio: AudioRuntime | null;
   prevView: SimView;
   curView: SimView;
@@ -179,6 +199,101 @@ quitButton.textContent = 'Quit to title';
 pauseOverlay.append(pauseHeading, resumeButton, quitButton);
 appEl.append(pauseOverlay);
 
+// Playtest briefing (TDD P3.4): exact text plus a Walk button.
+const briefingOverlay = document.createElement('div');
+briefingOverlay.id = 'briefing';
+briefingOverlay.className = 'overlay';
+briefingOverlay.hidden = true;
+const briefingText = document.createElement('p');
+briefingText.id = 'briefing-text';
+briefingText.textContent = PLAYTEST_BRIEFING;
+const walkButton = document.createElement('button');
+walkButton.id = 'walk';
+walkButton.type = 'button';
+walkButton.textContent = 'Walk';
+briefingOverlay.append(briefingText, walkButton);
+appEl.append(briefingOverlay);
+
+// Playtest four-question form shown after the run ends (TDD P3.4, P3-T11).
+const formOverlay = document.createElement('form');
+formOverlay.id = 'playtest-form';
+formOverlay.className = 'overlay';
+formOverlay.hidden = true;
+const formHeading = document.createElement('h2');
+formHeading.textContent = 'Playtest questions';
+formOverlay.append(formHeading);
+const ratingNames = ['q1', 'q2', 'q3'] as const;
+for (let qi = 0; qi < PLAYTEST_QUESTIONS.length; qi++) {
+  const name = ratingNames[qi]!;
+  const fieldset = document.createElement('fieldset');
+  const legend = document.createElement('legend');
+  legend.textContent = PLAYTEST_QUESTIONS[qi]!;
+  fieldset.append(legend);
+  const row = document.createElement('div');
+  row.className = 'rating-row';
+  for (let value = 1; value <= 5; value++) {
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = name;
+    radio.value = String(value);
+    label.append(radio, ` ${value}`);
+    row.append(label);
+  }
+  fieldset.append(row);
+  formOverlay.append(fieldset);
+}
+const q4Label = document.createElement('label');
+q4Label.id = 'playtest-q4-label';
+q4Label.textContent = 'Anything else? (optional)';
+const q4Input = document.createElement('textarea');
+q4Input.id = 'playtest-q4';
+q4Input.name = 'q4';
+q4Input.rows = 3;
+q4Label.append(q4Input);
+formOverlay.append(q4Label);
+const formError = document.createElement('p');
+formError.id = 'playtest-error';
+formError.className = 'form-error';
+formError.hidden = true;
+formOverlay.append(formError);
+const submitButton = document.createElement('button');
+submitButton.id = 'playtest-submit';
+submitButton.type = 'submit';
+submitButton.textContent = 'Submit and download log';
+submitButton.disabled = true;
+formOverlay.append(submitButton);
+appEl.append(formOverlay);
+
+// Plain text result screen (TDD P3.4, P3-T12).
+const resultOverlay = document.createElement('div');
+resultOverlay.id = 'result';
+resultOverlay.className = 'overlay';
+resultOverlay.hidden = true;
+const resultHeading = document.createElement('h2');
+resultHeading.textContent = 'Result';
+const resultOutcome = document.createElement('p');
+resultOutcome.id = 'result-outcome';
+const resultDistance = document.createElement('p');
+resultDistance.id = 'result-distance';
+const resultTime = document.createElement('p');
+resultTime.id = 'result-time';
+const resultPace = document.createElement('p');
+resultPace.id = 'result-pace-error';
+const resultTitleButton = document.createElement('button');
+resultTitleButton.id = 'result-title';
+resultTitleButton.type = 'button';
+resultTitleButton.textContent = 'Back to title';
+resultOverlay.append(
+  resultHeading,
+  resultOutcome,
+  resultDistance,
+  resultTime,
+  resultPace,
+  resultTitleButton,
+);
+appEl.append(resultOverlay);
+
 const reducedMotionQuery =
   typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -206,10 +321,18 @@ states.transition('title');
 
 const urlParams = new URLSearchParams(location.search);
 const urlSeed = sanitizeSeed(urlParams.get('seed'));
+const playtestMode = urlParams.get('playtest') === '1';
 // Daily seeds arrive in Phase 7; 'alpha' is the Phase 1 stand-in.
-let pendingSeed = urlSeed !== '' ? urlSeed : 'alpha';
+// Playtest mode always uses the fixed seed (TDD P3.4).
+let pendingSeed = playtestMode ? PLAYTEST_SEED : urlSeed !== '' ? urlSeed : 'alpha';
 const beadsForced = urlParams.get('beads') === '1';
 const assistElevation = urlParams.get('assist') === '1';
+
+if (playtestMode && webgl2Ok) {
+  states.transition('briefing');
+  title.hidden = true;
+  briefingOverlay.hidden = false;
+}
 
 let active: ActiveRun | null = null;
 let lastEvents: SimEvent[] = [];
@@ -391,6 +514,12 @@ function stepRun(run: ActiveRun): void {
   lastEvents = run.lastEvents;
   run.curView = copySimView(run.sim.view());
   handleStepAudio(run);
+  if (run.playtest !== null) {
+    run.playtest.observe(run.lastEvents, run.curView);
+  }
+  if (run.curView.ended !== null) {
+    handleRunEnded(run);
+  }
 }
 
 function handleStepAudio(run: ActiveRun): void {
@@ -429,6 +558,7 @@ function renderFrame(run: ActiveRun, alpha: number, frameDtS: number): void {
   const view = run.curView;
   run.terrain.chunks.update(view.pos.e, view.pos.n, view.visibilityM);
   run.terrain.fog.setVisibility(view.visibilityM);
+  run.terrain.hut.setSceneFogDensity(run.terrain.fog.density);
   run.rig.apply(run.prevView, run.curView, alpha, {
     reducedMotion: prefersReducedMotion(),
     fovDeg: FOV_DEG,
@@ -556,15 +686,139 @@ function resumeRun(): void {
   }
 }
 
-function quitToTitle(): void {
+function formatLocalStamp(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+}
+
+function downloadPlaytestLog(log: PlaytestLog, seedKey: string): void {
+  const safeSeed = seedKey.replace(/[^A-Za-z0-9._-]/g, '_');
+  const filename = `playtest-log-${safeSeed}-${formatLocalStamp(clock.utcMs())}.json`;
+  const blob = new Blob([`${JSON.stringify(log, null, 2)}\n`], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = 'none';
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function showResult(run: ActiveRun): void {
+  const result = computeRunResult(run.curView, run.world.door);
+  resultOutcome.textContent = `Outcome: ${result.outcome}`;
+  resultDistance.textContent = `Distance to door: ${result.distanceText}`;
+  resultTime.textContent = `Time: ${result.timeText}`;
+  resultPace.textContent = `Pace error: ${result.paceErrorText}`;
+  resultOverlay.hidden = false;
+}
+
+function readFormAnswers(): PlaytestLogAnswers | null {
+  const values: number[] = [];
+  for (const name of ratingNames) {
+    const checked = formOverlay.querySelector<HTMLInputElement>(
+      `input[name="${name}"]:checked`,
+    );
+    if (checked === null) return null;
+    values.push(Number(checked.value));
+  }
+  return {
+    q1: values[0]!,
+    q2: values[1]!,
+    q3: values[2]!,
+    q4: q4Input.value,
+  };
+}
+
+function updateFormSubmitState(): void {
+  submitButton.disabled = readFormAnswers() === null;
+}
+
+function resetPlaytestForm(): void {
+  for (const input of formOverlay.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+    input.checked = false;
+  }
+  q4Input.value = '';
+  formError.hidden = true;
+  formError.textContent = '';
+  submitButton.disabled = true;
+}
+
+function showPlaytestForm(): void {
+  resetPlaytestForm();
+  resultOverlay.hidden = true;
+  formOverlay.hidden = false;
+  hudRoot.hidden = true;
+}
+
+function handleRunEnded(run: ActiveRun): void {
+  if (active !== run) return;
   if (states.state !== 'run') return;
-  states.transition('title');
-  pauseOverlay.hidden = true;
+  if (run.curView.ended === null) return;
+  run.loop.paused = true;
+  if (run.playtest !== null) {
+    run.playtest.finish(run.curView, run.world.door);
+  }
+  states.transition('ending');
+  if (playtestMode && run.playtest !== null) {
+    showPlaytestForm();
+  } else {
+    states.transition('result');
+    showResult(run);
+  }
+}
+
+formOverlay.addEventListener('change', updateFormSubmitState);
+q4Input.addEventListener('input', updateFormSubmitState);
+formOverlay.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const run = active;
+  if (run === null || run.playtest === null) return;
+  const answers = readFormAnswers();
+  if (answers === null) return;
+  const draft = run.playtest.draft;
+  draft.answers = answers;
+  const errors = validatePlaytestLog(draft);
+  if (errors.length > 0) {
+    formError.textContent = `Log validation failed: ${errors.join('; ')}`;
+    formError.hidden = false;
+    return;
+  }
+  downloadPlaytestLog(draft as PlaytestLog, run.world.spec.seedKey);
+  formOverlay.hidden = true;
+  if (states.state === 'ending') {
+    states.transition('result');
+  }
+  showResult(run);
+});
+
+function returnToTitle(): void {
   teardownRun();
+  if (states.state === 'ending') {
+    states.transition('result');
+  }
+  if (states.state !== 'title') {
+    states.transition('title');
+  }
+  pauseOverlay.hidden = true;
+  resultOverlay.hidden = true;
+  formOverlay.hidden = true;
+  briefingOverlay.hidden = true;
   title.hidden = false;
   generating.hidden = true;
   startButton.hidden = false;
   subtitle.textContent = SUBTITLE;
+  walkButton.disabled = false;
+}
+
+function quitToTitle(): void {
+  if (states.state !== 'run') return;
+  returnToTitle();
 }
 
 async function startRun(): Promise<void> {
@@ -575,7 +829,8 @@ async function startRun(): Promise<void> {
   if (active !== null) {
     teardownRun();
   }
-  if (states.state === 'run' || states.state === 'briefing') {
+  if (states.state === 'run' || states.state === 'ending' || states.state === 'result') {
+    if (states.state === 'ending') states.transition('result');
     states.transition('title');
   }
   if (states.state === 'boot') {
@@ -590,13 +845,16 @@ async function startRun(): Promise<void> {
     showMissingWebGL2();
     return;
   }
-  if (states.state !== 'title') {
+  if (states.state !== 'title' && states.state !== 'briefing') {
     disposeAudio(audio);
     resetAudioUi();
     return;
   }
 
   const seedKey = pendingSeed;
+  resultOverlay.hidden = true;
+  formOverlay.hidden = true;
+  briefingOverlay.hidden = true;
   title.hidden = false;
   subtitle.textContent = SUBTITLE;
   startButton.hidden = true;
@@ -644,7 +902,7 @@ async function startRun(): Promise<void> {
 
   canvas.style.display = 'block';
   const terrain = createTerrainScene(world, canvas, { skipFogPatch });
-  const sim = createSim(world);
+  const sim = createSim(world, playtestMode ? { timeoutS: PLAYTEST_TIMEOUT_S } : {});
   const input = new InputController(canvas, INPUT_TUNING);
   input.onPause = pauseRun;
   input.onPick = (ndcX: number, ndcY: number) => {
@@ -723,6 +981,9 @@ async function startRun(): Promise<void> {
     },
   );
   const initialView = copySimView(sim.view());
+  const playtestRecorder = playtestMode
+    ? createPlaytestRecorder(world.spec.seedKey, buildGitHash(), initialView)
+    : null;
   const run: ActiveRun = {
     world,
     sim,
@@ -734,6 +995,7 @@ async function startRun(): Promise<void> {
     compassEl,
     sheet,
     beads,
+    playtest: playtestRecorder,
     audio: runAudio,
     prevView: initialView,
     curView: copySimView(sim.view()),
@@ -751,6 +1013,7 @@ async function startRun(): Promise<void> {
 
   states.transition('run');
   title.hidden = true;
+  briefingOverlay.hidden = true;
   generating.hidden = true;
   hudRoot.hidden = false;
   renderFrame(run, 0, 0);
@@ -791,6 +1054,10 @@ function debugAdvance(seconds: number): void {
     lastEvents = run.lastEvents;
     run.curView = copySimView(run.sim.view());
     handleStepAudio(run);
+    if (run.playtest !== null) {
+      run.playtest.observe(run.lastEvents, run.curView);
+    }
+    if (run.curView.ended !== null) break;
   }
   const view = copySimView(run.sim.view());
   run.prevView = view;
@@ -798,6 +1065,9 @@ function debugAdvance(seconds: number): void {
   run.terrain.chunks.update(view.pos.e, view.pos.n, view.visibilityM);
   run.terrain.fog.setVisibility(view.visibilityM);
   renderFrame(run, 0, 0);
+  if (run.curView.ended !== null) {
+    handleRunEnded(run);
+  }
 }
 
 function debugSetFatigue(f: number): void {
@@ -891,8 +1161,15 @@ startButton.addEventListener('click', () => {
   pendingAudio = createAudioRuntime();
   void startRun();
 });
+walkButton.addEventListener('click', () => {
+  // Playtest Walk button is the user gesture that creates the AudioContext.
+  if (pendingAudio !== null) disposeAudio(pendingAudio);
+  pendingAudio = createAudioRuntime();
+  void startRun();
+});
 resumeButton.addEventListener('click', resumeRun);
 quitButton.addEventListener('click', quitToTitle);
+resultTitleButton.addEventListener('click', returnToTitle);
 
 const debugHost: DebugHost = {
   getSim: () => active?.sim ?? null,

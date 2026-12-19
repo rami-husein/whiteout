@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rami-husein.github.io/whiteout/playtests/playtest-log.schema.json",
+  "title": "WHITEOUT playtest log",
+  "description": "Local playtest log downloaded from ?playtest=1 (TDD P3.4). Mirrors validatePlaytestLog in src/app/playtest/log.ts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "seedKey",
+    "build",
+    "samples",
+    "mapOpens",
+    "sights",
+    "fixes",
+    "chimes",
+    "result",
+    "answers"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "seedKey": { "type": "string", "minLength": 1 },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gitHash"],
+      "properties": {
+        "gitHash": { "type": "string", "minLength": 1 }
+      }
+    },
+    "samples": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/sample" }
+    },
+    "mapOpens": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/mapOpen" }
+    },
+    "sights": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/sight" }
+    },
+    "fixes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/fix" }
+    },
+    "chimes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/chime" }
+    },
+    "result": { "$ref": "#/$defs/result" },
+    "answers": { "$ref": "#/$defs/answers" }
+  },
+  "$defs": {
+    "vec2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["e", "n"],
+      "properties": {
+        "e": { "type": "number" },
+        "n": { "type": "number" }
+      }
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tS", "pos", "yawDeg", "fatigue", "doublePaces", "pathM"],
+      "properties": {
+        "tS": { "type": "number", "minimum": 0 },
+        "pos": { "$ref": "#/$defs/vec2" },
+        "yawDeg": { "type": "number" },
+        "fatigue": { "type": "number", "minimum": 0, "maximum": 1 },
+        "doublePaces": { "type": "integer", "minimum": 0 },
+        "pathM": { "type": "number", "minimum": 0 }
+      }
+    },
+    "mapOpen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["openTS", "closeTS", "durationS"],
+      "properties": {
+        "openTS": { "type": "number", "minimum": 0 },
+        "closeTS": { "type": "number", "minimum": 0 },
+        "durationS": { "type": "number", "minimum": 0 }
+      }
+    },
+    "sight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startTS", "endTS", "durationS"],
+      "properties": {
+        "startTS": { "type": "number", "minimum": 0 },
+        "endTS": { "type": "number", "minimum": 0 },
+        "durationS": { "type": "number", "minimum": 0 }
+      }
+    },
+    "fix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tS", "mark", "truth"],
+      "properties": {
+        "tS": { "type": "number", "minimum": 0 },
+        "mark": { "$ref": "#/$defs/vec2" },
+        "truth": { "$ref": "#/$defs/vec2" }
+      }
+    },
+    "chime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tS", "index", "triple"],
+      "properties": {
+        "tS": { "type": "number", "minimum": 0 },
+        "index": { "type": "integer", "minimum": 1 },
+        "triple": { "type": "boolean" }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome",
+        "distanceToDoorM",
+        "durationS",
+        "paceErrorPct",
+        "nominalM",
+        "pathM"
+      ],
+      "properties": {
+        "outcome": { "enum": ["arrived", "cold", "abandoned"] },
+        "distanceToDoorM": { "type": "number", "minimum": 0 },
+        "durationS": { "type": "number", "minimum": 0 },
+        "paceErrorPct": { "type": ["integer", "null"] },
+        "nominalM": { "type": "number", "minimum": 0 },
+        "pathM": { "type": "number", "minimum": 0 }
+      }
+    },
+    "answers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["q1", "q2", "q3", "q4"],
+      "properties": {
+        "q1": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "q2": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "q3": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "q4": { "type": "string" }
+      }
+    }
+  }
+}

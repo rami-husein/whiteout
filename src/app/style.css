@@ -65,6 +65,76 @@ body {
   background: hsla(205, 7%, 74%, 0.9);
 }
 
+#briefing,
+#result,
+#playtest-form {
+  background: hsl(205, 7%, 74%);
+  z-index: 20;
+}
+
+#playtest-form {
+  justify-content: flex-start;
+  gap: 0.75rem;
+  overflow-y: auto;
+  text-align: left;
+}
+
+#playtest-form h2 {
+  text-align: center;
+}
+
+#playtest-form fieldset {
+  margin: 0;
+  padding: 0.5rem 0.9rem 0.7rem;
+  border: 1px solid #1d2226;
+  border-radius: 4px;
+  max-width: 34rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#playtest-form legend {
+  padding: 0 0.35rem;
+  font-size: 1.05rem;
+}
+
+.rating-row {
+  display: flex;
+  gap: 1.1rem;
+  margin-top: 0.45rem;
+  font-size: 1.05rem;
+}
+
+.rating-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  cursor: pointer;
+}
+
+#playtest-q4-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 34rem;
+  width: 100%;
+  font-size: 1.05rem;
+}
+
+#playtest-q4 {
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #1d2226;
+  border-radius: 4px;
+  resize: vertical;
+  background: #f4f5f7;
+  color: #1d2226;
+}
+
+.form-error {
+  color: #8f1d1d;
+}
+
 h1 {
   margin: 0;
   font-size: clamp(3rem, 10vw, 6rem);
