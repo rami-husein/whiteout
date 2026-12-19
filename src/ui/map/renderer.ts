@@ -113,6 +113,7 @@ const SYMBOL_PIN = 6;
 const HUT_PIN = 8;
 const DEST_RING_PX = 14;
 const DEST_PIN = 17;
+const RULER_LABEL_OFFSET_PX = 24;
 const STREAM_WIDTH_PX_MIN = 1;
 const STREAM_WIDTH_PX_MAX = 3;
 const GRID_COLUMNS = 'ABCDEFG';
@@ -658,15 +659,47 @@ function drawOverlay(
     const size = measureLabelSize(ctx, text, 'ruler');
     const mx = (a.x + b.x) / 2;
     const my = (a.y + b.y) / 2;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    // Offset the readout perpendicular to the line so it clears the midpoint
+    // (for example the start cairn symbol) instead of sitting on it.
+    const offsetPx = Math.min(RULER_LABEL_OFFSET_PX, Math.max(0, len / 2));
+    const nx = len > 0 ? dy / len : 0;
+    const ny = len > 0 ? -dx / len : -1;
+    let cx = mx + nx * offsetPx;
+    let cy = my + ny * offsetPx;
+    // Flip to the other side if the label would leave the view.
+    const margin = 4;
+    if (
+      cx - size.width / 2 < margin ||
+      cx + size.width / 2 > view.widthPx - margin ||
+      cy - size.height / 2 < margin ||
+      cy + size.height / 2 > view.heightPx - margin
+    ) {
+      cx = mx - nx * offsetPx;
+      cy = my - ny * offsetPx;
+    }
     const box: LabelBox = {
-      x: mx - size.width / 2,
-      y: my - size.height - 8,
+      x: cx - size.width / 2,
+      y: cy - size.height / 2,
       width: size.width,
       height: size.height,
       text,
       kind: 'ruler',
       priority: 0,
     };
+    // Paper background box behind the haloed text keeps the ruler legible over
+    // any symbol or contour.
+    ctx.save();
+    ctx.fillStyle = cssHsl(PAPER_HSL, 0.92);
+    ctx.strokeStyle = cssHsl(RULER_HSL, 0.55);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.rect(box.x + 0.5, box.y + 0.5, box.width - 1, box.height - 1);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
     drawLabelBox(ctx, box, false);
   } else {
     ctx.beginPath();

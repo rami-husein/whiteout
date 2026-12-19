@@ -8,7 +8,10 @@
   bottom: 0;
   height: var(--map-sheet-height, 58vh);
   z-index: 4;
-  background: hsl(45, 14%, 85%);
+  /* The sheet canvas paints the paper fill. Keep the fixed root transparent:
+     an opaque fixed layer here makes Chromium's screenshot/compositor drop
+     the WebGL canvas behind it (the top band disappeared into alpha 0). */
+  background: transparent;
   border-top: 1px solid hsl(28, 35%, 22% / 0.55);
   box-shadow: 0 -8px 24px hsl(210, 12%, 8% / 0.35);
   transform: translateY(100%);

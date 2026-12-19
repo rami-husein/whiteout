@@ -117,7 +117,7 @@ test('P2-A4 map isolation: teleporting the player leaves the canvas byte-identic
   expect(result.hashB).toBe(result.hashA);
 });
 
-test('P2-A8 map redraw time at zoom 1, 0.3 and 3', async ({ page, browserName }) => {
+test('P2-A8 @perf map redraw time at zoom 1, 0.3 and 3', async ({ page, browserName }) => {
   await page.goto('/?debug=1&seed=alpha');
   await waitForApi(page);
 

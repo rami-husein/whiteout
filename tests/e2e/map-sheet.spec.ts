@@ -44,6 +44,7 @@ interface SheetDebugApi {
   renderNow(): void;
   setSeed(key: string): void;
   startRun(): Promise<void>;
+  setVisibility(m: number): void;
   addTestBox(
     e: number,
     n: number,
@@ -53,6 +54,8 @@ interface SheetDebugApi {
   ): string;
   clearTestBoxes(): void;
   projectToScreen(e: number, n: number, u: number): { x: number; y: number };
+  lumaStats(x0: number, y0: number, x1: number, y1: number): { mean: number; std: number };
+  countDarkPixels(x0: number, y0: number, x1: number, y1: number, threshold: number): number;
   mapTest: {
     rulerText(): string | null;
     ruler(): { a: Vec2; b: Vec2 | null } | null;
@@ -207,6 +210,77 @@ test('P2-A6 sheet: horizon recentres to 0.21 H, W is ignored, closing restores 0
     `P2-A6 [${browserName}] closed horizon y=${closed.y.toFixed(2)} (${((closed.y / dims.H) * 100).toFixed(2)}%)`,
   );
   expect(Math.abs(closed.y - 0.5 * dims.H)).toBeLessThanOrEqual(0.03 * dims.H);
+});
+
+test('P2.5 sheet pixel view: top band keeps showing the world and a test box is visible at ~0.21 H', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto('/?debug=1&seed=alpha');
+  await expect(page.getByRole('heading', { name: 'WHITEOUT' })).toBeVisible();
+  await page.click('#start');
+  await waitForView(page, 120_000);
+  await page.evaluate(() => {
+    const w = window as unknown as { __whiteout: SheetDebugApi };
+    const summary = w.__whiteout.getWorldSummary();
+    if (summary === null) throw new Error('no world summary');
+    w.__whiteout.teleport(summary.start.e, summary.start.n, 0);
+  });
+  await openSheet(page);
+  await page.waitForTimeout(250);
+
+  const result = await page.evaluate(() => {
+    const w = window as unknown as { __whiteout: SheetDebugApi };
+    const post = w.__whiteout;
+    const summary = post.getWorldSummary();
+    const view = post.getView();
+    if (summary === null || view === null) throw new Error('no run state');
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const topBand = post.lumaStats(0, 0, W, 0.42 * H);
+    const darkPixels = post.countDarkPixels(0, 0, W, 0.42 * H, 0.04);
+
+    // Test box dead ahead at eye height, 30 m north of the start cairn.
+    const boxE = summary.start.e;
+    const boxN = summary.start.n + 30;
+    post.addTestBox(boxE, boxN, view.eyeU, 4, [0, 0, 0.05]);
+    post.renderNow();
+    const projected = post.projectToScreen(boxE, boxN, view.eyeU);
+    const px = Math.round(projected.x);
+    const py = Math.round(projected.y);
+    const boxLuma = post.lumaStats(px - 1, py - 1, px + 1, py + 1).mean;
+    const leftLuma = post.lumaStats(px - 60, py - 1, px - 58, py + 1).mean;
+    const rightLuma = post.lumaStats(px + 58, py - 1, px + 60, py + 1).mean;
+    const aboveLuma = post.lumaStats(px - 1, py - 60, px + 1, py - 58).mean;
+    post.clearTestBoxes();
+    post.renderNow();
+
+    return {
+      W,
+      H,
+      topBand,
+      darkPixels,
+      projected,
+      boxLuma,
+      leftLuma,
+      rightLuma,
+      aboveLuma,
+    };
+  });
+
+  console.log(
+    `P2.5 pixels [${browserName}] topBandMean=${result.topBand.mean.toFixed(4)} ` +
+      `topBandStd=${result.topBand.std.toFixed(4)} dark(<0.04)=${result.darkPixels} ` +
+      `boxY=${result.projected.y.toFixed(2)}/${result.H} (${((result.projected.y / result.H) * 100).toFixed(2)}%) ` +
+      `boxLuma=${result.boxLuma.toFixed(4)} surrounds=${result.leftLuma.toFixed(4)},` +
+      `${result.rightLuma.toFixed(4)},${result.aboveLuma.toFixed(4)}`,
+  );
+  expect(result.topBand.mean).toBeGreaterThan(0.3);
+  expect(result.darkPixels).toBe(0);
+  expect(result.projected.y).toBeGreaterThanOrEqual(0.18 * result.H);
+  expect(result.projected.y).toBeLessThanOrEqual(0.24 * result.H);
+  const surroundingMin = Math.min(result.leftLuma, result.rightLuma, result.aboveLuma);
+  expect(result.boxLuma).toBeLessThan(surroundingMin - 0.005);
 });
 
 test('P2-A7 fixes via the sheet UI: 13 placements store 12, truth matches pos, Backspace removes last', async ({
