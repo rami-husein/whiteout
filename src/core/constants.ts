@@ -261,3 +261,15 @@ export const STREAM_AUDIO_TIMEOUT_S = 0.25; // s, Fixed (P2-T08 stream silence t
 
 // --- Phase 2: hydrology non-planar fill (TDD P2.1; ADR 0010) ---
 export const FILL_JITTER_UNITS = 4; // height units (1/16 m), Tunable (0 = planar epsilon fill)
+
+// --- Phase 3: playtest harness and placeholder hut (TDD P3.4, P3-T11, P3-T12) ---
+export const PLAYTEST_SEED = 'playtest-1'; // seed key, Fixed (TDD P3.4)
+export const PLAYTEST_TIMEOUT_S = 25 * 60; // s, Fixed (TDD P3.4: 25 min timeout)
+export const PLAYTEST_SAMPLE_HZ = 1; // samples/s, Fixed (TDD P3.4 log)
+// P3-T12 placeholder stand-in: the warm box gets its own fog density as a
+// factor of the scene density (same idea as the TDD P5.3 beacon factor). At
+// V0 = 38 m with 0.30 the box is still readable near 110 m and fogged out by 150 m.
+export const PLACEHOLDER_HUT_FOG_FACTOR = 0.30; // times scene fog density, Tunable
+export const PLACEHOLDER_HUT_WIDTH_M = 4; // m, Fixed (about 4 x 3 x 4 m)
+export const PLACEHOLDER_HUT_HEIGHT_M = 3; // m, Fixed
+export const PLACEHOLDER_HUT_DEPTH_M = 4; // m, Fixed

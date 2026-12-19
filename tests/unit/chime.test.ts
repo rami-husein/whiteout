@@ -132,8 +132,10 @@ describe('P3-A4 chime modes', () => {
 
   it('tenth nominal chime has triple true, others false, and bundleKm false disables it', () => {
     function walkTenChimes(bundleKm: boolean): ChimeEvent[] {
+      // Start south of the hut/door so the 1.1 km eastward walk does not enter
+      // the 15 m arrival radius (P3-T12).
       const sim = createSim(flatWorld(), {
-        startPos: { e: 1600, n: 1600 },
+        startPos: { e: 1600, n: 1000 },
         startYawDeg: 90,
         chimeMode: 'nominal',
         bundleKm,

@@ -295,8 +295,8 @@ describe('P1-T07 terrain chunks', () => {
     let material: THREE.MeshLambertMaterial | null = null;
     ts.scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
-      if (mesh.isMesh && material === null) {
-        material = mesh.material as THREE.MeshLambertMaterial;
+      if (mesh.isMesh && mesh.material instanceof THREE.MeshLambertMaterial) {
+        material = mesh.material;
       }
     });
     expect(material).not.toBeNull();

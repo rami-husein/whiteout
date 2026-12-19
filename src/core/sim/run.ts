@@ -1,9 +1,10 @@
 // Sim controller: movement, look, click-to-move, eye smoothing, step phase,
 // compass wiring and track recording (TDD 1.6-1.8, P1.5, P1.7).
 
-import type { Fix, Sim, SimEvent, SimInput, SimView } from '../../contracts/sim';
+import type { Fix, RunOutcome, Sim, SimEvent, SimInput, SimView } from '../../contracts/sim';
 import type { Surface, Vec2, World } from '../../contracts/world';
 import {
+  ARRIVE_RADIUS_M,
   ASCENT_EFFORT_M,
   BASE_DOUBLE_PACE_M,
   BLOCKED_EVENT_MIN_INTERVAL_S,
@@ -62,6 +63,8 @@ export interface SimOptions {
   startYawDeg?: number;
   chimeMode?: ChimeMode;
   bundleKm?: boolean;
+  /** Run timeout in sim seconds (P3.4 playtest: 25 min). Unset = no timeout. */
+  timeoutS?: number;
 }
 
 export interface SimDebug {
@@ -137,6 +140,8 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
   let lastBlockedTS = -1;
   const chimeMode: ChimeMode = opts.chimeMode ?? 'nominal';
   const bundleKm = opts.bundleKm ?? true;
+  const timeoutS = opts.timeoutS ?? null;
+  let ended: RunOutcome | null = null;
   let effortM = 0;
   let doublePaces = 0;
   let pathM = 0;
@@ -156,6 +161,8 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
 
   function step(input: SimInput): SimEvent[] {
     const events: SimEvent[] = [];
+    // Once the run has ended (arrived or abandoned), movement and input are frozen.
+    if (ended !== null) return events;
     const subSteps = Math.floor(input.dtS / SIM_DT_S + 1e-9);
     const dt = SIM_DT_S;
 
@@ -351,6 +358,20 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
           }
         }
       }
+
+      if (ended === null) {
+        const dE = posE - world.door.e;
+        const dN = posN - world.door.n;
+        const doorDistM = Math.sqrt(dE * dE + dN * dN);
+        if (doorDistM <= ARRIVE_RADIUS_M) {
+          ended = 'arrived';
+          events.push({ type: 'arrive' });
+        } else if (timeoutS !== null && tS + 1e-6 >= timeoutS) {
+          ended = 'abandoned';
+          events.push({ type: 'abandon' });
+        }
+      }
+      if (ended !== null) break;
     }
 
     return events;
@@ -384,7 +405,7 @@ export function createSim(world: World, opts: SimOptions = {}): Sim & SimDebug {
       },
       surfaceUnderfoot: surfaceAt(world, posE, posN),
       fixes: cloneFixes(fixes),
-      ended: null,
+      ended,
     };
   }
 

@@ -6,6 +6,7 @@ import type { World } from '../contracts/world';
 import { FOV_DEG, SUN_ELEVATION_DEG } from '../core/constants';
 import { FOG_COLOR, GRASS } from './palette';
 import { FogController } from './fog';
+import { createPlaceholderHut, type PlaceholderHut } from './placeholderHut';
 import { ChunkManager, drawRadiusM } from './terrain/chunkManager';
 import { patchFlatNormalShaderChunk } from './terrain/flatNormalPatch';
 
@@ -14,6 +15,8 @@ export interface TerrainScene {
   camera: THREE.PerspectiveCamera;
   chunks: ChunkManager;
   fog: FogController;
+  /** Phase 3 stand-in marker; Phase 5 replaces it with the real hut and beacon. */
+  hut: PlaceholderHut;
   hemiLight: THREE.HemisphereLight;
   sun: THREE.DirectionalLight;
 }
@@ -58,6 +61,11 @@ export function createTerrainScene(
   });
   const chunks = new ChunkManager(world, scene, material);
 
+  // P3-T12 placeholder stand-in (Phase 5 replaces it with the real hut and beacon).
+  const hut = createPlaceholderHut(world);
+  hut.setSceneFogDensity(fog.density);
+  scene.add(hut.mesh);
+
   // Lighting estimate (to be measured by the screenshot luma check):
   // Vertex colours are raw palette HSL->RGB in linear working space (grass ~0.30).
   // three r187 Lambert applies BRDF_Lambert = albedo / PI to both lights. With the
@@ -84,7 +92,7 @@ export function createTerrainScene(
   scene.add(sun);
   scene.add(sun.target);
 
-  return { scene, camera, chunks, fog, hemiLight, sun };
+  return { scene, camera, chunks, fog, hut, hemiLight, sun };
 }
 
 function grassGroundColor(): THREE.Color {

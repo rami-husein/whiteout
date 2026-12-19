@@ -20,12 +20,23 @@ describe('P1-T13 app state machine', () => {
     expect(sm.state).toBe('title');
   });
 
-  it('lists only the Phase 1 legal transitions', () => {
+  it('lists the legal transitions including ending and result', () => {
     expect(LEGAL_TRANSITIONS.boot).toEqual(['title']);
     expect(LEGAL_TRANSITIONS.title).toEqual(['run', 'briefing']);
     expect(LEGAL_TRANSITIONS.briefing).toEqual(['run']);
-    expect(LEGAL_TRANSITIONS.run).toEqual(['title']);
+    expect(LEGAL_TRANSITIONS.run).toEqual(['title', 'ending']);
+    expect(LEGAL_TRANSITIONS.ending).toEqual(['result']);
+    expect(LEGAL_TRANSITIONS.result).toEqual(['title']);
     expect(isLegalTransition('run', 'result')).toBe(false);
+  });
+
+  it('allows run -> ending -> result -> title but not skipping ending', () => {
+    const sm = new StateMachine('run', true);
+    expect(sm.transition('ending')).toBe(true);
+    expect(sm.transition('result')).toBe(true);
+    expect(sm.transition('title')).toBe(true);
+    const direct = new StateMachine('run', true);
+    expect(() => direct.transition('result')).toThrow(/Illegal/);
   });
 
   it('throws on illegal transitions in dev', () => {

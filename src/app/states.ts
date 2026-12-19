@@ -6,9 +6,9 @@ export const LEGAL_TRANSITIONS: Readonly<Record<AppState, readonly AppState[]>> 
   boot: ['title'],
   title: ['run', 'briefing'],
   briefing: ['run'],
-  run: ['title'],
-  ending: [],
-  result: [],
+  run: ['title', 'ending'],
+  ending: ['result'],
+  result: ['title'],
 };
 
 export function isLegalTransition(from: AppState, to: AppState): boolean {
